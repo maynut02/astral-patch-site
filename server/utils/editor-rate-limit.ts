@@ -7,6 +7,11 @@ const EDITOR_WRITE_RATE_LIMITS = [
   { name: 'hour', limit: 1_000, windowMs: 3_600_000 }
 ] as const
 
+const EDITOR_REVIEW_RATE_LIMITS = [
+  { name: 'minute', limit: 1_000, windowMs: 60_000 },
+  { name: 'hour', limit: 10_000, windowMs: 3_600_000 }
+] as const
+
 const EDITOR_COMMENT_RATE_LIMITS = [
   { name: 'minute', limit: 30, windowMs: 60_000 },
   { name: 'hour', limit: 300, windowMs: 3_600_000 }
@@ -30,7 +35,7 @@ export async function assertEditorReviewRateLimit(userId: string, cost = 1): Pro
   if (await isRateLimited(
     getDatabase(),
     `editor-review:${userId}`,
-    EDITOR_WRITE_RATE_LIMITS,
+    EDITOR_REVIEW_RATE_LIMITS,
     cost
   )) {
     throw createError({
