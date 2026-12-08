@@ -431,7 +431,8 @@ test('0022_optimize_translation_workbench preserves exact workbench semantics, i
   })
   const { getEditorOverview, invalidateEditorOverviewCache } = load('server/utils/editor-overview.ts')
   invalidateEditorOverviewCache()
-  const overview = await getEditorOverview()
+  // Normalize VM-realm object prototypes to host realm (matches HTTP JSON serialization).
+  const overview = JSON.parse(JSON.stringify(await getEditorOverview()))
 
   assert.deepEqual(overview.overall, { total: 4, success: 1, info: 1, warning: 1, untranslated: 1 })
   assert.deepEqual(overview.categories, [
