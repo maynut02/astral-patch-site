@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { useReleaseFeed, useReleaseDistribution } from '~/composables/use-release-feed'
-
 const route = useRoute()
 
 const supportedRoutes = {
@@ -40,7 +38,7 @@ const protocolUrl = `astral://${action.protocol}/${patchRoute}`
 
 useAstralPageSeo(
   `${routeName} ${action.title}`,
-  `${routeName}용 아스트랄 파티 한글패치를 ${patchAction === 'install' ? '설치' : '제거'}하기 위해 Windows 패치 프로그램을 실행합니다.`
+  `Windows 패치 프로그램 배포가 종료되어 ${routeName}용 Windows 패치 플러그인 다운로드 페이지로 안내합니다.`
 )
 
 useHead({
@@ -49,16 +47,6 @@ useHead({
   ]
 })
 
-const {
-  data: releaseFeed,
-  status,
-  error,
-  refresh
-} = await useReleaseFeed('patcher-release-feed')
-
-const { windowsPatcher } = useReleaseDistribution(releaseFeed)
-const isLoading = computed(() => status.value === 'idle' || status.value === 'pending')
-
 function launchPatcher(): void {
   if (!import.meta.client) {
     return
@@ -66,14 +54,6 @@ function launchPatcher(): void {
 
   window.location.href = protocolUrl
 }
-
-function reloadRelease(): void {
-  void refresh()
-}
-
-onMounted(() => {
-  launchPatcher()
-})
 </script>
 
 <template>
@@ -82,7 +62,7 @@ onMounted(() => {
       <div class="flex flex-col gap-6 p-3">
         <div class="flex flex-col gap-4">
           <UIcon
-            :name="patchAction === 'install' ? 'i-tabler-download' : 'i-tabler-trash'"
+            name="i-tabler-plug"
             class="size-8"
           />
 
@@ -95,76 +75,54 @@ onMounted(() => {
         </div>
 
         <UAlert
-          icon="i-tabler-app-window"
-          color="info"
-          variant="outline"
-          title="패치 프로그램을 실행하고 있습니다."
-          description="브라우저에서 외부 프로그램 실행 확인 창이 표시되면 허용해 주세요."
+          icon="i-tabler-info-circle"
+          color="warning"
+          variant="soft"
+          title="Windows 패치 프로그램 배포가 종료되었습니다."
+          description="신규 설치 및 업데이트는 게임 실행 시 패치를 자동으로 확인하는 Windows 패치 플러그인을 이용해 주세요."
         />
 
         <div class="flex flex-col gap-2">
           <UButton
-            icon="i-tabler-external-link"
+            to="/download"
+            icon="i-tabler-download"
             color="info"
             variant="soft"
             size="lg"
             block
             class="py-3"
-            @click="launchPatcher"
           >
-            패치 프로그램 열기
+            Windows 패치 플러그인 다운로드
           </UButton>
 
           <UButton
-            :href="windowsPatcher?.index.downloadUrl"
-            :disabled="!windowsPatcher"
-            :loading="isLoading"
-            external
-            icon="i-tabler-download"
+            to="/download?guide=windows-plugin#install-guide"
+            icon="i-tabler-book"
+            color="neutral"
+            variant="soft"
+            size="lg"
+            block
+            class="py-3"
+          >
+            플러그인 설치 방법 보기
+          </UButton>
+
+          <UButton
+            icon="i-tabler-external-link"
             color="neutral"
             variant="ghost"
             size="lg"
             block
             class="py-3"
+            @click="launchPatcher"
           >
-            Windows 패치 프로그램 다운로드
+            이미 설치된 패치 프로그램 열기
           </UButton>
         </div>
 
         <div class="border-t border-default pt-4 text-sm text-dimmed">
-          패치 프로그램이 실행되지 않으면 위 버튼을 다시 누르거나 Windows 패치 프로그램을 설치한 뒤 재시도해 주세요.
+          기존에 Windows 패치 프로그램이 설치되어 있는 경우에만 위 실행 버튼을 사용할 수 있습니다. 새로운 설치나 업데이트는 다운로드 페이지에서 Windows 패치 플러그인을 이용해 주세요.
         </div>
-      </div>
-
-      <div
-        v-if="error || (!isLoading && !windowsPatcher)"
-        class="border-t border-default bg-default/75 p-4"
-      >
-        <UAlert
-          color="error"
-          variant="soft"
-          title="최신 Windows 패처 정보를 불러오지 못했습니다."
-          description="패치 프로그램이 이미 설치되어 있다면 위 실행 버튼은 그대로 사용할 수 있습니다."
-        >
-          <template #actions>
-            <UButton
-              color="error"
-              variant="soft"
-              size="sm"
-              @click="reloadRelease"
-            >
-              다시 불러오기
-            </UButton>
-            <UButton
-              to="/download"
-              color="neutral"
-              variant="soft"
-              size="sm"
-            >
-              다운로드 페이지
-            </UButton>
-          </template>
-        </UAlert>
       </div>
     </section>
   </div>

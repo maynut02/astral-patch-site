@@ -9,13 +9,14 @@ export const PATCH_ROUTE_ITEMS = [
 
 export const RELEASE_FEED_LABELS: Record<ReleaseFeedKey, string> = {
   patch: '한글패치',
-  windowsPlugin: 'Windows 플러그인',
+  windowsPlugin: 'Windows 패치 플러그인',
   windowsPatcher: 'Windows 패치 프로그램',
   androidPatcher: 'Android 패치 앱'
 }
 
 export const RELEASE_TAB_ITEMS: Array<{ label: string, value: ReleaseFeedKey, icon: string }> = [
   { label: '한글패치', value: 'patch', icon: 'i-tabler-package' },
-  { label: '패치 프로그램', value: 'windowsPatcher', icon: 'i-tabler-brand-windows' },
-  { label: '패치 앱', value: 'androidPatcher', icon: 'i-tabler-brand-android' }
+  { label: '패치 플러그인', value: 'windowsPlugin', icon: 'i-tabler-plug' },
+  { label: 'Android 패치 앱', value: 'androidPatcher', icon: 'i-tabler-brand-android' },
+  { label: 'Windows 패치 프로그램', value: 'windowsPatcher', icon: 'i-tabler-brand-windows' }
 ]

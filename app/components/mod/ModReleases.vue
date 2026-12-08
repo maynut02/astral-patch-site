@@ -4,7 +4,13 @@ import type { ReleaseNoteEntry } from '#shared/types/releases'
 import { formatModDate, formatModFileSize } from '~/utils/mod'
 import { getRequestErrorMessage } from '~/utils/request-error'
 
-const props = defineProps<{ modId: string, releases: ReleaseNoteEntry[], hasMore: boolean }>()
+const props = defineProps<{
+  modId: string
+  releases: ReleaseNoteEntry[]
+  hasMore: boolean
+  repository?: string
+  defaultBranch?: string
+}>()
 const entries = ref<ReleaseNoteEntry[]>([])
 const page = ref(1)
 const moreAvailable = ref(false)
@@ -116,7 +122,14 @@ async function loadMore(): Promise<void> {
           </button>
         </template>
         <template #content>
-          <ReleaseMarkdown :source="release.body" :base-url="`${release.url}/`" class="border-t border-default p-4" />
+          <ReleaseMarkdown
+            :source="release.body"
+            :base-url="`${release.url}/`"
+            :repository="repository"
+            :default-branch="defaultBranch"
+            :id-prefix="`mod-release-${release.id}-`"
+            class="border-t border-default p-4"
+          />
         </template>
       </UCollapsible>
     </article>

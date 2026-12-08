@@ -1,18 +1,46 @@
 <script setup lang="ts">
 import type { ModDetailResponse } from '#shared/types/mod'
+import type { ModDetailTab } from '~/utils/mod'
 import { formatModDate, getModPlatformIcon, getModPlatformLabel } from '~/utils/mod'
 
-const props = withDefaults(defineProps<{ detail: ModDetailResponse, refreshing: boolean, managementEnabled?: boolean }>(), {
-  managementEnabled: true
+const props = withDefaults(defineProps<{
+  detail: ModDetailResponse
+  refreshing: boolean
+  managementEnabled?: boolean
+  tab?: ModDetailTab
+}>(), {
+  managementEnabled: true,
+  tab: undefined
 })
-const emit = defineEmits<{ edit: [], delete: [], refresh: [] }>()
+const emit = defineEmits<{
+  'edit': []
+  'delete': []
+  'refresh': []
+  'update:tab': [tab: ModDetailTab]
+}>()
 const { loggedIn } = useUserSession()
-const tab = ref('readme')
-const tabs = [
+const localTab = ref<ModDetailTab>('readme')
+const activeTab = computed<ModDetailTab>({
+  get: () => props.tab ?? localTab.value,
+  set: (value) => {
+    const nextTab: ModDetailTab = value === 'commits' || value === 'releases' ? value : 'readme'
+    if (props.tab === undefined) {
+      localTab.value = nextTab
+    }
+    emit('update:tab', nextTab)
+  }
+})
+const tabs: Array<{ label: string, value: ModDetailTab, icon: string }> = [
   { label: '소개', value: 'readme', icon: 'i-tabler-book' },
   { label: '커밋', value: 'commits', icon: 'i-tabler-git-commit' },
   { label: '다운로드', value: 'releases', icon: 'i-tabler-download' }
 ]
+
+function selectTab(value: string | number): void {
+  if (value === 'readme' || value === 'commits' || value === 'releases') {
+    activeTab.value = value
+  }
+}
 const mod = computed(() => props.detail.mod)
 const github = computed(() => props.detail.github)
 const latestRelease = computed(() => github.value?.releases.find(release => !release.prerelease && release.assets.length)
@@ -22,12 +50,15 @@ const readmeBaseUrl = computed(() => github.value?.readme?.url)
 const readmeImageBaseUrl = computed(() => {
   const snapshot = github.value
   if (!snapshot?.readme) return undefined
+  const branch = snapshot.defaultBranch.split('/').map(encodeURIComponent).join('/')
   const directory = snapshot.readme.path.split('/').slice(0, -1).map(encodeURIComponent).join('/')
-  return `https://raw.githubusercontent.com/${snapshot.repository}/${encodeURIComponent(snapshot.defaultBranch)}/${directory ? `${directory}/` : ''}`
+  return `https://raw.githubusercontent.com/${snapshot.repository}/${branch}/${directory ? `${directory}/` : ''}`
 })
 
 watch(() => mod.value.id, () => {
-  tab.value = 'readme'
+  if (props.tab === undefined) {
+    localTab.value = 'readme'
+  }
 })
 </script>
 
@@ -137,7 +168,7 @@ watch(() => mod.value.id, () => {
     <div class="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
       <div class="flex min-w-0 flex-col gap-4">
         <UTabs
-          v-model="tab"
+          :model-value="activeTab"
           :items="tabs"
           :content="false"
           color="neutral"
@@ -145,14 +176,17 @@ watch(() => mod.value.id, () => {
           variant="link"
           :ui="{ leadingIcon: 'size-4' }"
           class="sticky z-1 top-14 md:top-0 bg-default -mx-2"
+          @update:model-value="selectTab"
         />
 
-        <section v-if="tab === 'readme'" aria-label="모드 소개" class="flex min-w-0 flex-col gap-4">
+        <section v-if="activeTab === 'readme'" aria-label="모드 소개" class="flex min-w-0 flex-col gap-4">
           <ReleaseMarkdown
             v-if="github?.readme"
             :source="github.readme.content"
             :base-url="readmeBaseUrl"
             :image-base-url="readmeImageBaseUrl"
+            :repository="github.repository"
+            :default-branch="github.defaultBranch"
             empty-text="README가 비어 있습니다."
           />
           <p v-else class="text-sm text-muted">
@@ -160,10 +194,12 @@ watch(() => mod.value.id, () => {
           </p>
         </section>
 
-        <section v-else-if="tab === 'releases'" aria-label="버전별 다운로드">
+        <section v-else-if="activeTab === 'releases'" aria-label="버전별 다운로드">
           <ModReleases
             :key="mod.id"
             :mod-id="mod.id"
+            :repository="mod.repository"
+            :default-branch="github?.defaultBranch"
             :releases="github?.releases ?? []"
             :has-more="github?.hasMoreReleases ?? false"
           />
@@ -214,7 +250,7 @@ watch(() => mod.value.id, () => {
               variant="soft"
               icon="i-tabler-download"
               block
-              @click="tab = 'releases'"
+              @click="selectTab('releases')"
             >
               {{ latestRelease.assets.length ? '다운로드 파일 보기' : '릴리즈 보기' }}
             </UButton>
