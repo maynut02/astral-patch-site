@@ -36,6 +36,9 @@
 | `shell-quote@>=1.8.4 <1.11.0` | `1.11.0` | [GHSA-pqg4-j6r4-53mv](https://github.com/advisories/GHSA-pqg4-j6r4-53mv) | `@nuxt/devtools → launch-editor → shell-quote` |
 | `launch-editor@<2.14.2` | `2.14.2` | [GHSA-587h-7wmj-h5pm](https://github.com/advisories/GHSA-587h-7wmj-h5pm) (High) | `nuxt → @nuxt/devtools → launch-editor` |
 | `vite@>=8.2.0 <8.2.4` | `8.2.4` | 같은 advisory (`vite@8.2.2`가 `launch-editor` 포함) | Nuxt 모듈 경로의 `vite` |
+| `cross-spawn@>=7.0.0 <7.1.1` | `7.1.1` | [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m)(Critical), [GHSA-m6qr-m48x-3xhh](https://github.com/advisories/GHSA-m6qr-m48x-3xhh)(High), [GHSA-w3gc-668g-rf8f](https://github.com/advisories/GHSA-w3gc-668g-rf8f)(High) | `@nuxt/devtools → execa`, `nitropack → archiver → glob → foreground-child`, `vite-plugin-checker → eslint` |
+| `ws@>=8.0.0 <8.23.1` | `8.23.1` | [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)(High) (`devDependencies.ws`도 `8.23.1`로 갱신) | `nuxt → @nuxt/devtools → ws` |
+| `tar@<8.1.5` | `8.1.5` | `tar` 7.5.22 이하 High 22건([GHSA-7c32-79xj-j3jp](https://github.com/advisories/GHSA-7c32-79xj-j3jp), [GHSA-ph3c-p786-j4rp](https://github.com/advisories/GHSA-ph3c-p786-j4rp), [GHSA-9239-v992-p74f](https://github.com/advisories/GHSA-9239-v992-p74f) 등) 해소 | `nuxt → @nuxt/nitro-server → nitropack → @vercel/nft → @mapbox/node-pre-gyp → tar` |
 | `'fontless>esbuild'`, `@tiptap/core` | `0.28.2`, `3.31.3` | 보안 목적이 아닌 버전 정렬 | |
 
 ## Node.js 런타임
@@ -59,3 +62,4 @@ Docker 기본 이미지는 패치 버전까지 고정합니다. `docker compose 
 | 2026-10-22 | Node.js [2026-10-21 보안 릴리스](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases)(High: Brotli 디코더 범위 밖 쓰기, TLS 인증서 호스트 이름 검증 우회 등, 번들 Undici·OpenSSL·c-ares 갱신) 대응: 기본 이미지 `node:22-alpine` → `node:22.23.4-alpine`, `engines.node`를 `22.23.4`·`24.22.1`·`26.12.1` 이상으로 상향 |
 | 2026-10-24 | CI에서 `undici@8.10.2`의 GHSA-xjj6-f33q-929c, `zod@4.4.3`의 GHSA-mrhx-c7xc-m3w5(모두 High) 감지 → `8.12.2`·`4.6.6` override |
 | 2026-10-31 | 용어집 배포 후보 CI에서 감지한 High 8건을 공식 `node-forge@1.4.1`·`seroval@1.6.8`로 수정. 기존 Forge 로컬 패치·audit 예외 제거, 보안 회귀 테스트 유지 |
+| 2026-12-08 | 배포 PR CI에서 감지한 `cross-spawn@7.0.6`(Critical 1·High 2)·`ws@8.21.3`(High 1)·`tar@7.5.22`(High 22)을 공식 수정 버전 `7.1.1`·`8.23.1`·`8.1.5`로 고정 (`devDependencies.ws` 포함) |

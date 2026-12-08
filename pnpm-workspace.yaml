@@ -17,6 +17,9 @@ overrides:
   'zod@>=4.0.0 <4.6.6': 4.6.6
   'node-forge@>=1.0.0 <1.4.1': 1.4.1
   'seroval@>=1.0.0 <1.6.8': 1.6.8
+  'cross-spawn@>=7.0.0 <7.1.1': 7.1.1
+  'ws@>=8.0.0 <8.23.1': 8.23.1
+  'tar@<8.1.5': 8.1.5
   # DevTools 3 still imports the removed simple-git 3 default export.
   # Keep its import patch together with this security upgrade to simple-git 4.
   '@nuxt/devtools>simple-git': 4.0.2
@@ -31,3 +34,6 @@ patchedDependencies:
 audit:
   ignore:
     - GHSA-vfj7-8cjw-p6xm
+
+minimumReleaseAgeExclude:
+  - tar@8.1.5
