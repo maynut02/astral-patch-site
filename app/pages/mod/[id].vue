@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import type { ModDetailResponse, ModEntry } from '#shared/types/mod'
+import type { ModDetailTab } from '~/utils/mod'
+import { resolveModDetailTab } from '~/utils/mod'
 import { getRequestErrorMessage } from '~/utils/request-error'
 
 const route = useRoute()
+const router = useRouter()
 const { loggedIn } = useUserSession()
 const { showToast } = useAppToast()
 const editorOpen = ref(false)
@@ -12,9 +15,27 @@ const deletedId = ref('')
 const sessionKey = useSessionKey()
 const permissionSession = ref<string | null>(sessionKey.value)
 const modId = computed(() => typeof route.params.id === 'string' ? route.params.id : '')
+const activeTab = computed<ModDetailTab>(() => resolveModDetailTab(route.query?.tab))
 const { data, status, error, refresh } = await useFetch<ModDetailResponse>(() => `/api/mods/${encodeURIComponent(modId.value)}`)
 const detail = computed(() => data.value?.mod.id === modId.value ? data.value : null)
 const managementEnabled = computed(() => permissionSession.value === sessionKey.value && deletedId.value !== modId.value)
+
+function setActiveTab(nextTab: ModDetailTab): void {
+  const resolved = resolveModDetailTab(nextTab)
+  if (resolved === activeTab.value) return
+
+  const nextQuery = { ...(route.query ?? {}) }
+  if (resolved === 'readme') {
+    delete nextQuery.tab
+  } else {
+    nextQuery.tab = resolved
+  }
+
+  void router.push({
+    query: nextQuery,
+    hash: ''
+  })
+}
 
 useAstralPageSeo(
   () => detail.value?.mod.name ?? '모드 상세',
@@ -131,8 +152,10 @@ watch(sessionKey, async (session) => {
     <ModDetail
       v-else-if="detail"
       :detail="detail"
+      :tab="activeTab"
       :refreshing="status === 'pending'"
       :management-enabled="managementEnabled"
+      @update:tab="setActiveTab"
       @edit="openEditor"
       @delete="openDelete"
       @refresh="refreshDetail()"

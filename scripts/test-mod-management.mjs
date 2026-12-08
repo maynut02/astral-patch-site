@@ -38,6 +38,15 @@ const renderer = vue.createRenderer({
   patchProp() {}
 })
 
+const modUtilsModule = { exports: {} }
+runInNewContext(ts.transpileModule(await readFile(new URL('../app/utils/mod.ts', import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+}).outputText, {
+  module: modUtilsModule,
+  exports: modUtilsModule.exports
+})
+const modUtils = modUtilsModule.exports
+
 function loadComponent(file, runtime, withTemplate = false) {
   const descriptor = descriptors.get(file)
   const script = compileScript(descriptor, { id: file })
@@ -54,10 +63,8 @@ function loadComponent(file, runtime, withTemplate = false) {
       ...composables,
       require: (name) => {
         if (name === '~/utils/mod') return {
-          MOD_PLATFORM_ITEMS: [{ label: 'Windows', value: 'windows', icon: 'i-tabler-brand-windows' }],
-          formatModDate: date => date,
-          getModPlatformIcon: () => 'i-tabler-brand-windows',
-          getModPlatformLabel: () => 'Windows'
+          ...modUtils,
+          formatModDate: date => date
         }
         if (name === '~/utils/request-error') return { getRequestErrorMessage: (_, fallback) => fallback }
         if (name === 'vue' && runtime.withAsyncContext) return { ...vue, withAsyncContext: runtime.withAsyncContext }
@@ -309,9 +316,9 @@ test('the detail header shows manage buttons for owner and admin, but hides them
   }
 })
 
-async function mountPage(context, file, list = false) {
+async function mountPage(context, file, list = false, initialRoute = {}) {
   const viewer = session()
-  const route = reactive({ params: { id: '1' } })
+  const route = reactive({ params: { id: '1' }, query: {}, hash: '', ...initialRoute })
   const data = ref(list
     ? { mods: [mod({ githubDescription: '내 설명' }), mod({ id: '2', name: '다른 사람 모드', isOwner: false, canEdit: true, canDelete: true, githubDescription: '다른 설명' })] }
     : { mod: mod(), github: null, githubError: null })
@@ -410,4 +417,79 @@ test('an admin my-mods filter uses registration ownership while still showing al
   assert.equal(state.filteredMods.value.length, 0)
   state.onlyMine.value = false
   assert.equal(state.filteredMods.value[0].id, '2', 'About search remains intact')
+})
+
+test('mod detail page syncs tabs bidirectionally with URL query, preserves unrelated params, clears stale hash, and falls back on invalid tab', async (context) => {
+  assert.equal(modUtils.resolveModDetailTab(undefined), 'readme')
+  assert.equal(modUtils.resolveModDetailTab('readme'), 'readme')
+  assert.equal(modUtils.resolveModDetailTab('commits'), 'commits')
+  assert.equal(modUtils.resolveModDetailTab('releases'), 'releases')
+  assert.equal(modUtils.resolveModDetailTab('RELEASES'), 'releases')
+  assert.equal(modUtils.resolveModDetailTab(['commits', 'releases']), 'commits')
+  assert.equal(modUtils.resolveModDetailTab('unknown'), 'readme')
+
+  const { route, state, effects } = await mountPage(context, 'app/pages/mod/[id].vue', false, {
+    query: { tab: 'commits', ref: 'share' },
+    hash: '#한국어'
+  })
+  assert.equal(state.activeTab.value, 'commits')
+
+  // Clicking the active tab does not push a duplicate history entry
+  state.setActiveTab('commits')
+  assert.deepEqual(effects, [])
+
+  // Switching to releases updates query, preserves unrelated params, and clears stale hash
+  state.setActiveTab('releases')
+  assert.deepEqual(structuredClone(effects[0]), ['navigate', { query: { tab: 'releases', ref: 'share' }, hash: '' }])
+
+  // Simulate router applying query + browser back/forward updates
+  route.query = { tab: 'releases', ref: 'share' }
+  assert.equal(state.activeTab.value, 'releases')
+
+  // Returning to default readme tab omits `tab` while preserving unrelated params
+  state.setActiveTab('readme')
+  assert.deepEqual(structuredClone(effects[1]), ['navigate', { query: { ref: 'share' }, hash: '' }])
+
+  route.query = { tab: 'invalid-tab' }
+  assert.equal(state.activeTab.value, 'readme')
+})
+
+test('ModDetail renders the requested query-backed tab on SSR and emits update:tab on tab and sidebar release actions', async () => {
+  for (const [tab, expectedAria] of [
+    ['readme', 'aria-label="모드 소개"'],
+    ['commits', 'aria-label="커밋"'],
+    ['releases', 'aria-label="버전별 다운로드"']
+  ]) {
+    const component = loadComponent('app/components/mod/ModDetail.vue', { useUserSession: () => ({ loggedIn: ref(false) }) }, true)
+    const app = createSSRApp(component, {
+      detail: { mod: mod(), github: null, githubError: null },
+      refreshing: false,
+      tab
+    })
+    registerUi(app)
+    const html = await renderToString(app)
+    assert.ok(html.includes(expectedAria), `expected ${expectedAria} for tab=${tab}`)
+  }
+
+  const emitted = []
+  const component = loadComponent('app/components/mod/ModDetail.vue', { useUserSession: () => ({ loggedIn: ref(false) }) })
+  const originalSetup = component.setup
+  let detailState
+  component.setup = (props, ctx) => {
+    detailState = originalSetup(props, ctx)
+    return detailState
+  }
+  component.render = () => null
+  const app = renderer.createApp(component, {
+    'detail': { mod: mod(), github: null, githubError: null },
+    'refreshing': false,
+    'tab': 'readme',
+    'onUpdate:tab': value => emitted.push(value)
+  })
+  app.mount({})
+  detailState.selectTab('commits')
+  detailState.selectTab('releases')
+  detailState.selectTab('invalid')
+  app.unmount()
+  assert.deepEqual(emitted, ['commits', 'releases'])
 })

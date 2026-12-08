@@ -1,5 +1,18 @@
 import type { ModPlatform } from '#shared/types/mod'
 
+export const MOD_DETAIL_TABS = ['readme', 'commits', 'releases'] as const
+export type ModDetailTab = typeof MOD_DETAIL_TABS[number]
+
+export function resolveModDetailTab(value: unknown): ModDetailTab {
+  const raw = Array.isArray(value) ? value[0] : value
+  if (typeof raw !== 'string') return 'readme'
+  const normalized = raw.trim().toLowerCase()
+  if (normalized === 'commits' || normalized === 'releases' || normalized === 'readme') {
+    return normalized
+  }
+  return 'readme'
+}
+
 export const MOD_PLATFORM_ITEMS: Array<{ value: ModPlatform, label: string, icon: string }> = [
   { value: 'windows', label: 'Windows', icon: 'i-tabler-brand-windows' },
   { value: 'android', label: 'Android', icon: 'i-tabler-brand-android' }
