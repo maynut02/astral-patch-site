@@ -72,8 +72,8 @@ const data = { itemsData, itemsError, itemsStatus, refreshItems, overviewData, o
 const itemState = useEditorItems(data, query, layout, draftStorage)
 const glossary = useEditorGlossaryContext(itemState.selectedItem)
 const glossaryWindow = provideEditorGlossaryWindow()
-const actions = useEditorActions(data, query, layout, itemState, draftStorage)
-useEditorRealtime(data, { ...query, requestQuery }, itemState, draftStorage)
+const realtime = useEditorRealtime(data, { ...query, requestQuery }, itemState, draftStorage)
+const actions = useEditorActions(data, query, layout, itemState, draftStorage, realtime)
 useAstralPageSeo(query.editorPageTitle)
 
 const { displayLanguages, diffMode } = preferences

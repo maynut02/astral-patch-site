@@ -16,7 +16,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  changed: []
+  changed: [changeId: string]
 }>()
 
 const entries = ref<EditorHistoryEntry[]>([])
@@ -70,16 +70,17 @@ async function reviewEntry(entry: EditorHistoryEntry, action: 'approve' | 'rejec
     return
   }
 
-  reviewingId.value = getReviewId(entry)
+  const targetChangeId = getReviewId(entry)
+  reviewingId.value = targetChangeId
   reviewError.value = ''
 
   try {
-    await $fetch(`/api/editor/changes/${encodeURIComponent(reviewingId.value)}`, {
+    await $fetch(`/api/editor/changes/${encodeURIComponent(targetChangeId)}`, {
       method: 'PATCH',
       body: { action }
     })
     await loadHistory()
-    emit('changed')
+    emit('changed', targetChangeId)
   } catch {
     reviewError.value = '변경 사항을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.'
   } finally {
