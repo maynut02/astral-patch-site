@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { createError } from 'h3'
 import { getDatabase } from './database'
+import { invalidateEditorOverviewCache } from './editor-overview'
 import { getTextLength, parseUuid } from './validation'
 import { broadcastWsMessage } from './ws-hub'
 import { sourceVersionFields, sourceVersionJoins } from './editor/sql'
@@ -160,6 +161,7 @@ export async function saveEditorTranslation(
   })
 
   if (response.changed && response.changeId) {
+    invalidateEditorOverviewCache()
     broadcastWsMessage({
       type: 'EDITOR_ITEM_CHANGED',
       itemId: unitId,
@@ -281,6 +283,7 @@ export async function retainEditorTranslation(unitId: string, userId: string): P
   })
 
   if (response.changed && response.changeId) {
+    invalidateEditorOverviewCache()
     broadcastWsMessage({
       type: 'EDITOR_ITEM_CHANGED',
       itemId: unitId,

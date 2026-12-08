@@ -5,9 +5,17 @@ import type { EditorPageData } from '~/utils/editor-page-state'
 import type { useEditorQuery } from '~/composables/editor-query'
 import type { useEditorLayout } from '~/composables/editor-layout'
 import type { useEditorItems } from '~/composables/editor-items'
+import type { EditorRealtimeController } from '~/composables/editor-realtime'
 import { getEditorKeyQuery, getEditorItemKey } from '~/utils/editor-links'
 
-export function useEditorActions(data: EditorPageData, query: ReturnType<typeof useEditorQuery>, layout: ReturnType<typeof useEditorLayout>, itemState: ReturnType<typeof useEditorItems>, draftStorage: ReturnType<typeof useEditorDraftStorage>) {
+export function useEditorActions(
+  data: EditorPageData,
+  query: ReturnType<typeof useEditorQuery>,
+  layout: ReturnType<typeof useEditorLayout>,
+  itemState: ReturnType<typeof useEditorItems>,
+  draftStorage: ReturnType<typeof useEditorDraftStorage>,
+  realtime?: EditorRealtimeController
+) {
   const { refreshItems, refreshOverview } = data
   const { router, isFileMode, isTagMode, version, revision, optionsPopoverOpen, jumpToEditorKey } = query
   const { isMobileSidebarOpen, activeSidebarMenu } = layout
@@ -54,6 +62,12 @@ export function useEditorActions(data: EditorPageData, query: ReturnType<typeof 
       item.ko = response.ko
       item.pendingStatus = response.status
       setPersistedItemState(item.id, item)
+
+      realtime?.acknowledgeLocalSync({
+        changeIds: response.changed && response.changeId ? [response.changeId] : [],
+        syncedItems: true,
+        syncedOverview: true
+      })
 
       await Promise.allSettled([refreshItems(), refreshOverview()])
 
@@ -207,6 +221,7 @@ export function useEditorActions(data: EditorPageData, query: ReturnType<typeof 
       let failedCount = 0
       const savedDraftKeys: string[] = []
       const changedItemIds = new Set<string>()
+      const savedChangeIds: string[] = []
 
       for (const result of batch.results) {
         const entry = entriesById.get(result.itemId)
@@ -236,6 +251,9 @@ export function useEditorActions(data: EditorPageData, query: ReturnType<typeof 
 
         if (response.changed) {
           changedItemIds.add(item.id)
+          if (response.changeId) {
+            savedChangeIds.push(response.changeId)
+          }
         }
 
         const previousState = persistedItemStates.value[item.id]
@@ -249,6 +267,12 @@ export function useEditorActions(data: EditorPageData, query: ReturnType<typeof 
 
       failedCount += entries.length - handledItemIds.size
       removeDraftsByKeys(savedDraftKeys)
+
+      realtime?.acknowledgeLocalSync({
+        changeIds: savedChangeIds,
+        syncedItems: true,
+        syncedOverview: true
+      })
 
       await Promise.allSettled([refreshItems(), refreshOverview()])
 
@@ -360,10 +384,13 @@ export function useEditorActions(data: EditorPageData, query: ReturnType<typeof 
     })
   }
 
-  function handleHistoryChanged(): void {
-    historyReloadKey.value += 1
-    void refreshItems()
-    void refreshOverview()
+  function handleHistoryChanged(changeId?: string): void {
+    realtime?.acknowledgeLocalSync({
+      changeIds: changeId ? [changeId] : [],
+      syncedItems: true,
+      syncedOverview: true
+    })
+    void Promise.allSettled([refreshItems(), refreshOverview()])
   }
 
   return {

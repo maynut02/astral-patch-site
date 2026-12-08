@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { createError } from 'h3'
 import { isReviewerRole } from '#shared/types/user'
 import { getDatabase } from './database'
+import { invalidateEditorOverviewCache } from './editor-overview'
 import { parseUuid } from './validation'
 import { broadcastWsMessage } from './ws-hub'
 import {
@@ -240,6 +241,7 @@ export async function reviewEditorChange(
     }
   })
 
+  invalidateEditorOverviewCache()
   broadcastWsMessage({
     type: 'EDITOR_ITEM_REVIEWED',
     itemId: result.itemId,
