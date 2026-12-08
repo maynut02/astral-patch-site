@@ -167,7 +167,17 @@ function isDefaultPatchAsset(name: string): boolean {
     || lowerName === 'cn_android_manual_patch.zip'
 }
 
+const isDownloadHidden = computed(() => activeTab.value === 'windowsPatcher')
+
+function hasVisibleDownloadSection(release: ReleaseNoteEntry): boolean {
+  return !isDownloadHidden.value && release.assets.length > 0
+}
+
 function getVisibleAssets(release: ReleaseNoteEntry) {
+  if (isDownloadHidden.value) {
+    return []
+  }
+
   if (isDownloadExpanded(release)) {
     return release.assets
   }
@@ -259,8 +269,8 @@ async function reloadReleases(): Promise<void> {
       size="sm"
       class="w-full md:w-fit"
       :ui="{
-        list: 'w-full bg-elevated/50 p-1 md:w-fit',
-        trigger: 'h-8 justify-center px-3 leading-4 md:flex-none'
+        list: 'scrollbar-hidden w-full overflow-x-auto bg-elevated/50 p-1 md:w-fit',
+        trigger: 'h-8 shrink-0 justify-center whitespace-nowrap px-3 leading-4 md:flex-none'
       }"
       @update:model-value="updateActiveTab"
     />
@@ -280,6 +290,27 @@ async function reloadReleases(): Promise<void> {
         </span>
       </UTooltip>
     </div>
+
+    <UAlert
+      v-if="isDownloadHidden"
+      icon="i-tabler-info-circle"
+      color="info"
+      variant="soft"
+      title="Windows 패치 프로그램 배포가 종료되었습니다."
+      description="이전 버전의 변경 이력을 확인할 수 있도록 릴리즈 노트만 유지하고 있으며, 파일 다운로드는 제공하지 않습니다. Windows에서는 Windows 패치 플러그인을 이용해 주세요."
+    >
+      <template #actions>
+        <UButton
+          to="/download"
+          icon="i-tabler-download"
+          color="info"
+          variant="soft"
+          size="sm"
+        >
+          Windows 패치 플러그인 다운로드
+        </UButton>
+      </template>
+    </UAlert>
 
     <div
       v-if="status === 'pending'"
@@ -360,15 +391,22 @@ async function reloadReleases(): Promise<void> {
           </div>
         </div>
 
-        <section class="min-w-0 bg-default/75 p-3 md:p-5 border-b border-default">
-          <ReleaseMarkdown :source="release.body" />
+        <section
+          class="min-w-0 bg-default/75 p-3 md:p-5"
+          :class="hasVisibleDownloadSection(release) ? 'border-b border-default' : ''"
+        >
+          <ReleaseMarkdown
+            :source="release.body"
+            :base-url="`${release.url}/`"
+            :id-prefix="`release-${activeTab}-${release.id}-`"
+          />
         </section>
 
-        <div class="flex flex-col gap-5">
-          <section
-            v-if="release.assets.length"
-            class="flex flex-col"
-          >
+        <div
+          v-if="hasVisibleDownloadSection(release)"
+          class="flex flex-col gap-5"
+        >
+          <section class="flex flex-col">
             <button
               v-if="activeTab === 'patch' || activeTab === 'windowsPlugin'"
               type="button"

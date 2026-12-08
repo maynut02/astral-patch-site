@@ -2,7 +2,6 @@
 import type { ReleaseAssetMatch } from '~/utils/release-assets'
 import { findAssetInRelease } from '~/utils/release-assets'
 import { formatCount, formatDate, formatFetchedAgo as formatRelativeFetchedAgo, formatFileSize } from '~/utils/format'
-import { launchWindowsPatcher } from '~/utils/patcher-launch'
 import { useReleaseFeed, useReleaseDistribution } from '~/composables/use-release-feed'
 import { useRelativeNow } from '~/composables/use-relative-now'
 import { EXTERNAL_LINKS } from '~/utils/links'
@@ -16,9 +15,15 @@ const {
   refresh
 } = await useReleaseFeed('download-release-feed')
 
+const route = useRoute()
 const relativeTimeNow = useRelativeNow()
+const installationGuidesRef = ref<{ openGuide: (guide: 'windows-plugin' | 'android-patcher') => void } | null>(null)
+const guideQuery = computed(() => {
+  const value = route.query.guide
+  return Array.isArray(value) ? (value[0] ?? undefined) : (value ?? undefined)
+})
 
-const { windowsPatcher, windowsPlugin, androidPatcher, latestPatchRelease, latestPatchVersion } = useReleaseDistribution(releaseFeed)
+const { windowsPlugin, androidPatcher, latestPatchRelease, latestPatchVersion } = useReleaseDistribution(releaseFeed)
 const intSteamManual = computed(() => findAssetInRelease(latestPatchRelease.value, 'INT_STEAM_manual_patch.zip'))
 const cnSteamManual = computed(() => findAssetInRelease(latestPatchRelease.value, 'CN_STEAM_manual_patch.zip'))
 const intSteamManifest = computed(() => findAssetInRelease(latestPatchRelease.value, 'INT_STEAM_manifest.json'))
@@ -51,6 +56,10 @@ function formatFetchedAgo(value: string): string {
 
 function reloadReleases(): void {
   void refresh()
+}
+
+function openPluginGuide(): void {
+  installationGuidesRef.value?.openGuide('windows-plugin')
 }
 </script>
 
@@ -104,7 +113,7 @@ function reloadReleases(): void {
         패치 도구
       </span>
 
-      <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-3">
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
         <DownloadArtifactCard
           icon="i-tabler-plug"
           :file-name="windowsPlugin?.asset?.name ?? 'AstralPartyKoreanPlugin-v*.zip'"
@@ -127,40 +136,15 @@ function reloadReleases(): void {
             >
               Windows 패치 플러그인 다운로드
             </UButton>
-          </template>
-        </DownloadArtifactCard>
-
-        <DownloadArtifactCard
-          icon="i-tabler-app-window"
-          file-name="AstralWindowsPatcher.exe"
-          title="Windows 패치 프로그램"
-          :version="windowsPatcher ? `v${windowsPatcher.index.version}` : '확인 중'"
-          :release-date="windowsPatcher?.release ? formatDate(windowsPatcher.release.publishedAt) : '—'"
-          :file-size="windowsPatcher ? formatFileSize(windowsPatcher.index.size) : '—'"
-          :download-count="windowsPatcher?.asset ? formatCount(windowsPatcher.asset.downloadCount) : '—'"
-        >
-          <template #default>
             <UButton
-              :href="windowsPatcher?.index.downloadUrl"
-              :disabled="!windowsPatcher"
-              external
-              icon="i-tabler-download"
-              color="info"
-              variant="ghost"
-              size="md"
-              class="gap-2 py-2.5"
-            >
-              Windows 패치 프로그램 다운로드
-            </UButton>
-            <UButton
-              icon="i-tabler-settings"
+              icon="i-tabler-book"
               color="neutral"
               variant="ghost"
               size="md"
               class="gap-2 py-2.5"
-              @click="launchWindowsPatcher('settings')"
+              @click="openPluginGuide"
             >
-              프로그램 설정 열기
+              설치 방법 보기
             </UButton>
           </template>
         </DownloadArtifactCard>
@@ -208,7 +192,7 @@ function reloadReleases(): void {
         패치 파일
       </span>
 
-      <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-3">
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
         <DownloadArtifactCard
           kind="patch"
           icon="i-tabler-brand-steam"
@@ -220,26 +204,6 @@ function reloadReleases(): void {
           :download-count="intSteamDownloadCount !== null ? formatCount(intSteamDownloadCount) : '—'"
         >
           <template #default>
-            <UButton
-              icon="i-tabler-wand"
-              color="info"
-              variant="ghost"
-              size="md"
-              class="gap-2 py-2.5"
-              @click="launchWindowsPatcher('install', 'INT_STEAM')"
-            >
-              원클릭 한글패치 설치
-            </UButton>
-            <UButton
-              icon="i-tabler-trash"
-              color="error"
-              variant="ghost"
-              size="md"
-              class="gap-2 py-2.5"
-              @click="launchWindowsPatcher('remove', 'INT_STEAM')"
-            >
-              원클릭 한글패치 삭제
-            </UButton>
             <UButton
               :href="intSteamManual?.asset.downloadUrl"
               :disabled="!intSteamManual"
@@ -266,26 +230,6 @@ function reloadReleases(): void {
           :download-count="cnSteamDownloadCount !== null ? formatCount(cnSteamDownloadCount) : '—'"
         >
           <template #default>
-            <UButton
-              icon="i-tabler-wand"
-              color="info"
-              variant="ghost"
-              size="md"
-              class="gap-2 py-2.5"
-              @click="launchWindowsPatcher('install', 'CN_STEAM')"
-            >
-              원클릭 한글패치 설치
-            </UButton>
-            <UButton
-              icon="i-tabler-trash"
-              color="error"
-              variant="ghost"
-              size="md"
-              class="gap-2 py-2.5"
-              @click="launchWindowsPatcher('remove', 'CN_STEAM')"
-            >
-              원클릭 한글패치 삭제
-            </UButton>
             <UButton
               :href="cnSteamManual?.asset.downloadUrl"
               :disabled="!cnSteamManual"
@@ -366,6 +310,9 @@ function reloadReleases(): void {
       최신 릴리즈 정보를 확인하고 있습니다.
     </div>
 
-    <DownloadInstallationGuides />
+    <DownloadInstallationGuides
+      ref="installationGuidesRef"
+      :guide="guideQuery"
+    />
   </div>
 </template>

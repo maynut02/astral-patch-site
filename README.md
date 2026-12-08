@@ -24,7 +24,7 @@ Astral Party 한국어 패치 커뮤니티 사이트 — <https://astral.maynutl
 | 영역 | 경로 | 내용 |
 | --- | --- | --- |
 | 홈 | `/` | 설치 안내 마법사, 게임 서버 상태·공지, 번역 진행도와 최근 번역 |
-| 다운로드·릴리즈 | `/download`, `/release`, `/android`, `/patcher/:route/:action` | 패치 도구 내려받기, GitHub 릴리즈 노트, 패치 앱 설치·제거 실행 링크(`astral://`, Android App Link) |
+| 다운로드·릴리즈 | `/download`, `/release`, `/android`, `/patcher/:route/:action` | Windows 패치 플러그인·Android 패치 앱·수동 패치 내려받기, GitHub 릴리즈 노트, 패치 앱 실행 링크(Android App Link·기존 패치 프로그램 안내) |
 | 번역 | `/translate`, `/translate/editor`, `/translate/review` | 진행도 대시보드, 번역 편집·임시저장·일괄 저장, AI 번역, 용어집, 댓글, 제안 승인·반려 |
 | 변경 기록 | `/change` | 원문 변경과 번역 변경 이력(실시간 갱신) |
 | 파티 채팅 | `/party`, `/party/:roomId` | 인게임 방 ID 기반 WebSocket 채팅, PiP 창 |

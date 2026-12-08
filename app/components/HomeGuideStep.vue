@@ -41,6 +41,14 @@ const titleClass = computed(() => ({
   warning: 'text-warning',
   success: 'text-success'
 })[visualStatus.value])
+
+const lineClass = computed(() => ({
+  info: 'bg-info/15',
+  warning: 'bg-warning/20',
+  success: 'bg-success/20'
+})[visualStatus.value])
+
+const selectedOptionColor = computed<'info' | 'warning' | 'success'>(() => visualStatus.value)
 </script>
 
 <template>
@@ -54,13 +62,16 @@ const titleClass = computed(() => ({
       </span>
 
       <div class="group-last:hidden flex justify-center flex-1 py-1">
-        <div class="w-0.5 h-full bg-info/10 rounded-full" />
+        <div
+          class="w-0.5 h-full rounded-full"
+          :class="lineClass"
+        />
       </div>
     </div>
 
-    <div class="flex flex-1 min-w-0 flex-col gap-3 pb-10">
-      <div class="flex flex-col">
-        <div class="flex items-center gap-2">
+    <div class="flex flex-1 min-w-0 flex-col gap-3 pb-10 group-last:pb-0">
+      <div class="flex flex-col gap-1">
+        <div class="flex flex-wrap items-center gap-2">
           <h2
             class="text-base font-medium"
             :class="titleClass"
@@ -86,7 +97,7 @@ const titleClass = computed(() => ({
         </div>
         <p
           v-if="description"
-          class="text-sm text-muted"
+          class="text-sm leading-6 text-muted"
         >
           {{ description }}
         </p>
@@ -96,17 +107,21 @@ const titleClass = computed(() => ({
 
       <div
         v-if="options.length"
-        class="flex w-fit flex-col border border-default"
+        role="group"
+        :aria-label="title"
+        class="flex flex-wrap gap-2"
       >
         <UButton
           v-for="option in options"
           :key="option.value"
-          color="neutral"
-          :variant="modelValue === option.value ? 'soft' : 'link'"
+          :color="modelValue === option.value ? selectedOptionColor : 'neutral'"
+          :variant="modelValue === option.value ? 'soft' : 'outline'"
           :icon="option.icon"
           :disabled="option.disabled"
+          :aria-pressed="modelValue === option.value"
           size="lg"
           class="px-4 py-2.5"
+          :class="modelValue === option.value ? 'ring-1 ring-inset ring-current/30' : ''"
           @click="emit('update:modelValue', option.value)"
         >
           {{ option.label }}

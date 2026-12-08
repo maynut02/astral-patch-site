@@ -14,7 +14,6 @@ import { formatEditorCount, formatEditorDate, formatEditorPercent } from '~/util
 import { createEmptyEditorOverview, EDITOR_CHANGE_STATUS_META, EDITOR_STATUS_META, EDITOR_VISIBLE_STATUSES } from '~/utils/editor-progress'
 import { cleanGameText, formatGameNoticeHtml } from '~/utils/game-notice'
 import { getEditorItemLocation } from '~/utils/editor-links'
-import { findAssetInRelease } from '~/utils/release-assets'
 import { useReleaseFeed, useReleaseDistribution } from '~/composables/use-release-feed'
 import { useHomeInstallGuide } from '~/composables/home-install-guide'
 import { RELEASE_FEED_LABELS as releaseFeedLabels } from '~/utils/patch-routes'
@@ -28,8 +27,8 @@ interface RecentReleaseEntry {
 const RECENT_ITEM_LIMIT = 5
 
 const {
-  answers, routeOptions, yesNoOptions, steamMethodOptions, patcherOptions,
-  selectedRoute, isSteam, isAndroid, launchSelectedSteam
+  answers, routeOptions, yesNoOptions,
+  isWindows, isAndroid, setRoute, setAnswer
 } = useHomeInstallGuide()
 const {
   data: releaseFeed,
@@ -76,7 +75,6 @@ const overview = computed(() => overviewData.value ?? createEmptyEditorOverview(
 const isOverviewLoading = computed(() => overviewStatus.value === 'idle' || overviewStatus.value === 'pending')
 
 const isDeveloperModeHelpOpen = ref(false)
-const developerModeHelpContext = ref<'pc' | 'shizuku'>('shizuku')
 const isGameNoticeOpen = ref(false)
 const selectedGameNotice = ref<GameNotice | null>(null)
 
@@ -155,18 +153,9 @@ const gameServerIndicatorClass = computed(() => {
     : 'bg-error'
 })
 
-const { windowsPatcher, windowsPlugin, androidPatcher, latestPatchRelease } = useReleaseDistribution(releaseFeed)
-const steamManualPatch = computed(() => {
-  if (!isSteam.value || !selectedRoute.value) {
-    return null
-  }
+const { windowsPlugin, androidPatcher } = useReleaseDistribution(releaseFeed)
 
-  return findAssetInRelease(latestPatchRelease.value, `${selectedRoute.value}_manual_patch.zip`)
-})
-const steamPluginTargetFolder = computed(() => selectedRoute.value === 'CN_STEAM' ? '8vJXn6CN' : '8vJXnINT')
-
-function openDeveloperModeHelp(context: 'pc' | 'shizuku'): void {
-  developerModeHelpContext.value = context
+function openDeveloperModeHelp(): void {
   isDeveloperModeHelpOpen.value = true
 }
 </script>
@@ -192,19 +181,23 @@ function openDeveloperModeHelp(context: 'pc' | 'shizuku'): void {
         >
       </video>
 
-      <div
-        aria-hidden="true"
-        class="absolute inset-0 flex items-center justify-center bg-linear-to-t from-default to-default/40"
-      >
+      <div class="absolute inset-0 flex items-center justify-center bg-linear-to-t from-default to-default/40">
         <div class="flex flex-col items-center">
-          <div class="size-28 md:size-48 bg-[url(/ko_logo.png)] bg-contain bg-center bg-no-repeat" />
-          <nav class="flex gap-1">
+          <div
+            aria-hidden="true"
+            class="size-28 md:size-48 bg-[url(/ko_logo.png)] bg-contain bg-center bg-no-repeat"
+          />
+          <nav
+            aria-label="공식 링크"
+            class="flex gap-1"
+          >
             <UTooltip
               text="Steam 상점"
               :delay-duration="0"
             >
               <UButton
                 :to="EXTERNAL_LINKS.steam"
+                aria-label="Steam 상점"
                 icon="i-tabler-brand-steam-filled"
                 color="neutral"
                 variant="link"
@@ -218,6 +211,7 @@ function openDeveloperModeHelp(context: 'pc' | 'shizuku'): void {
             >
               <UButton
                 :to="EXTERNAL_LINKS.homeDiscordInvite"
+                aria-label="Discord"
                 icon="i-tabler-brand-discord-filled"
                 color="neutral"
                 variant="link"
@@ -231,6 +225,7 @@ function openDeveloperModeHelp(context: 'pc' | 'shizuku'): void {
             >
               <UButton
                 :to="EXTERNAL_LINKS.youtube"
+                aria-label="YouTube"
                 icon="i-tabler-brand-youtube-filled"
                 color="neutral"
                 variant="link"
@@ -244,6 +239,7 @@ function openDeveloperModeHelp(context: 'pc' | 'shizuku'): void {
             >
               <UButton
                 :to="EXTERNAL_LINKS.x"
+                aria-label="X"
                 icon="i-tabler-brand-x"
                 color="neutral"
                 variant="link"
@@ -270,17 +266,15 @@ function openDeveloperModeHelp(context: 'pc' | 'shizuku'): void {
       :answers="answers"
       :route-options="routeOptions"
       :yes-no-options="yesNoOptions"
-      :steam-method-options="steamMethodOptions"
-      :patcher-options="patcherOptions"
-      :is-steam="isSteam"
+      :is-windows="isWindows"
       :is-android="isAndroid"
-      :windows-patcher="windowsPatcher"
       :windows-plugin="windowsPlugin"
       :android-patcher="androidPatcher"
-      :steam-manual-patch="steamManualPatch"
-      :steam-plugin-target-folder="steamPluginTargetFolder"
-      :launch-selected-steam="launchSelectedSteam"
-      :open-developer-mode-help="openDeveloperModeHelp"
+      :release-pending="releaseStatus === 'pending'"
+      :release-error="Boolean(releaseError)"
+      @select-route="setRoute"
+      @select-answer="setAnswer"
+      @open-developer-mode-help="openDeveloperModeHelp"
     />
 
     <section class="mx-auto grid w-full max-w-400 gap-3 py-5 lg:grid-cols-2">
@@ -674,18 +668,13 @@ function openDeveloperModeHelp(context: 'pc' | 'shizuku'): void {
 
     <UModal
       v-model:open="isDeveloperModeHelpOpen"
-      :title="developerModeHelpContext === 'pc'
-        ? 'USB 디버깅 활성화 방법'
-        : '개발자 모드 활성화 방법'"
+      title="개발자 모드 활성화 방법"
       :ui="{
         content: 'sm:max-w-160'
       }"
     >
       <template #body>
-        <div
-          class="space-y-5"
-          :class="developerModeHelpContext === 'shizuku' ? '[&_ol>li:nth-child(n+4)]:hidden' : ''"
-        >
+        <div class="space-y-5">
           <ol class="flex flex-col gap-4">
             <li class="flex items-start gap-3">
               <span class="flex size-8 shrink-0 items-center justify-center bg-muted text-sm font-medium text-muted">
@@ -739,10 +728,7 @@ function openDeveloperModeHelp(context: 'pc' | 'shizuku'): void {
                 </p>
               </div>
             </li>
-            <li
-              v-if="developerModeHelpContext === 'shizuku'"
-              class="flex items-start gap-3"
-            >
+            <li class="flex items-start gap-3">
               <span class="flex size-8 shrink-0 items-center justify-center bg-muted text-sm font-medium text-muted">
                 5
               </span>
@@ -752,22 +738,6 @@ function openDeveloperModeHelp(context: 'pc' | 'shizuku'): void {
                 </p>
                 <p class="mt-1 text-sm leading-5 text-muted">
                   Shizuku를 사용하려면 같은 화면에서 <span class="text-default">무선 디버깅</span>도 활성화하세요.
-                </p>
-              </div>
-            </li>
-            <li
-              v-else
-              class="flex items-start gap-3"
-            >
-              <span class="flex size-8 shrink-0 items-center justify-center bg-muted text-sm font-medium text-muted">
-                5
-              </span>
-              <div class="min-w-0 pt-0.5">
-                <p class="text-sm font-medium text-default">
-                  PC 연결 허용
-                </p>
-                <p class="mt-1 text-sm leading-5 text-muted">
-                  USB 케이블로 기기를 PC에 연결하고, 기기에 표시되는 <span class="text-default">USB 디버깅 허용</span> 창에서 허용을 선택하세요.
                 </p>
               </div>
             </li>
