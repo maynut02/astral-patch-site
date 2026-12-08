@@ -4,6 +4,11 @@ import postgres from 'postgres'
 // postgres.Sql은 쿼리 결과 제네릭과 array() 등 드라이버 API를 함께 보존한다.
 export type DatabaseClient = postgres.Sql
 
+const DEFAULT_DATABASE_POOL_MAX = 12
+const MAX_DATABASE_POOL_MAX = 50
+const DEFAULT_DATABASE_STATEMENT_TIMEOUT_MS = 20_000
+const MAX_DATABASE_STATEMENT_TIMEOUT_MS = 120_000
+
 const TRANSIENT_DATABASE_ERROR_CODES = new Set([
   'CONNECTION_CLOSED',
   'CONNECT_TIMEOUT',
@@ -12,6 +17,39 @@ const TRANSIENT_DATABASE_ERROR_CODES = new Set([
 ])
 
 let databaseClient: DatabaseClient | undefined
+
+function readBoundedPositiveInt(
+  rawValue: string | undefined,
+  fallback: number,
+  max: number
+): number {
+  const parsed = Number.parseInt(rawValue || '', 10)
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return fallback
+  }
+
+  return Math.min(parsed, max)
+}
+
+export function resolveDatabaseClientOptions(env: NodeJS.ProcessEnv = process.env): postgres.Options<Record<string, never>> {
+  const max = readBoundedPositiveInt(env.ASTRAL_DB_POOL_MAX, DEFAULT_DATABASE_POOL_MAX, MAX_DATABASE_POOL_MAX)
+  const statementTimeoutMs = readBoundedPositiveInt(
+    env.ASTRAL_DB_STATEMENT_TIMEOUT_MS,
+    DEFAULT_DATABASE_STATEMENT_TIMEOUT_MS,
+    MAX_DATABASE_STATEMENT_TIMEOUT_MS
+  )
+
+  return {
+    connect_timeout: 15,
+    idle_timeout: 20,
+    max,
+    prepare: false,
+    connection: {
+      application_name: 'astral-patch-site',
+      statement_timeout: statementTimeoutMs
+    }
+  }
+}
 
 export function getDatabase(): DatabaseClient {
   const config = useRuntimeConfig()
@@ -24,12 +62,7 @@ export function getDatabase(): DatabaseClient {
     })
   }
 
-  databaseClient ??= postgres(databaseUrl, {
-    connect_timeout: 15,
-    idle_timeout: 20,
-    max: 5,
-    prepare: false
-  })
+  databaseClient ??= postgres(databaseUrl, resolveDatabaseClientOptions())
 
   return databaseClient
 }

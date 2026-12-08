@@ -16,15 +16,91 @@ interface EditorProgressCountRow {
   untranslated: number
 }
 
-interface EditorOverviewRow extends EditorProgressCountRow {
-  category: string
+interface EditorOverviewCombinedRow extends EditorProgressCountRow {
+  rowKind: 'category' | 'version'
+  category: string | null
+  id: string | null
+  version: string | null
+  revision: string | null
+  detectedAt: string | null
 }
 
-interface EditorVersionOverviewRow extends EditorProgressCountRow {
-  id: string
-  version: string
-  revision: string
-  detectedAt: string
+interface OverviewCacheEntry<T> {
+  value: T
+  expiresAt: number
+}
+
+interface OverviewInFlightEntry<T> {
+  generation: number
+  promise: Promise<T>
+}
+
+export interface EditorOverviewCacheController<T> {
+  get: () => Promise<T>
+  invalidate: () => void
+}
+
+const DEFAULT_EDITOR_OVERVIEW_CACHE_TTL_MS = 10_000
+
+export function createEditorOverviewCache<T>(
+  loader: () => Promise<T>,
+  options: {
+    ttlMs?: number
+    now?: () => number
+  } = {}
+): EditorOverviewCacheController<T> {
+  const ttlMs = options.ttlMs ?? DEFAULT_EDITOR_OVERVIEW_CACHE_TTL_MS
+  const now = options.now ?? (() => Date.now())
+
+  let cacheGeneration = 0
+  let cached: OverviewCacheEntry<T> | null = null
+  let inFlight: OverviewInFlightEntry<T> | null = null
+
+  function invalidate(): void {
+    cacheGeneration += 1
+    cached = null
+    inFlight = null
+  }
+
+  function get(): Promise<T> {
+    const currentTime = now()
+
+    if (cached && currentTime < cached.expiresAt) {
+      return Promise.resolve(cached.value)
+    }
+
+    if (inFlight && inFlight.generation === cacheGeneration) {
+      return inFlight.promise
+    }
+
+    const requestGeneration = cacheGeneration
+    const promise = loader().then((value) => {
+      if (requestGeneration === cacheGeneration) {
+        cached = {
+          value,
+          expiresAt: now() + ttlMs
+        }
+      }
+
+      return value
+    }).finally(() => {
+      if (inFlight?.promise === promise) {
+        inFlight = null
+      }
+    })
+
+    inFlight = {
+      generation: requestGeneration,
+      promise
+    }
+
+    return promise
+  }
+
+  return {
+    get,
+    invalidate
+  }
 }
 
 function emptyCounts(): EditorProgressCounts {
@@ -52,82 +128,108 @@ function toSummary(total: number, counts: EditorProgressCounts): EditorProgressS
   }
 }
 
-export async function getEditorOverview(): Promise<EditorOverviewResponse> {
+async function fetchEditorOverviewFromDatabase(): Promise<EditorOverviewResponse> {
   const database = getDatabase()
 
-  const [rows, versionRows] = await Promise.all([
-    database<EditorOverviewRow[]>`
-    WITH workbench AS (
+  const combinedRows = await database<EditorOverviewCombinedRow[]>`
+    WITH workbench AS MATERIALIZED (
       SELECT
+        wb.unit_id,
         wb.namespace AS category,
         wb.latest_change_status AS latest_change_status,
         wb.approved_for_current_source AS approved_for_current_source,
         ${effectiveWorkbenchText(database, true)} AS effective_text
       FROM translation_workbench wb
-      WHERE NULLIF(BTRIM(wb.namespace), '') IS NOT NULL
+    ),
+    category_counts AS (
+      SELECT
+        category,
+        ${workbenchStatusCounts(database)}
+      FROM workbench
+      WHERE NULLIF(BTRIM(category), '') IS NOT NULL
+      GROUP BY category
+    ),
+    version_counts AS (
+      SELECT
+        gr.id,
+        gr.game_version AS "version",
+        gr.revision,
+        gr.detected_at AS "detectedAt",
+        ${workbenchStatusCounts(database)}
+      FROM source_changes sc
+      JOIN game_revisions gr
+        ON gr.id = sc.revision_id
+       AND gr.route = 'INT_STEAM'
+      JOIN workbench wb ON wb.unit_id = sc.unit_id
+      WHERE sc.change_type IN ('added', 'modified')
+      GROUP BY gr.id, gr.game_version, gr.revision, gr.detected_at
     )
     SELECT
+      'category'::text AS "rowKind",
       category,
-      ${workbenchStatusCounts(database)}
-    FROM workbench
-    GROUP BY category
-    ORDER BY category ASC
-    `,
-    database<EditorVersionOverviewRow[]>`
-      WITH workbench AS (
-        SELECT
-          wb.unit_id,
-          wb.latest_change_status AS latest_change_status,
-          wb.approved_for_current_source AS approved_for_current_source,
-          ${effectiveWorkbenchText(database, true)} AS effective_text
-        FROM translation_workbench wb
-      ),
-      version_items AS (
-        SELECT DISTINCT ON (sc.revision_id, sc.unit_id)
-          sc.revision_id AS id,
-          src.game_version AS "version",
-          src.revision,
-          src.detected_at AS "detectedAt",
-          wb.latest_change_status,
-          wb.approved_for_current_source,
-          wb.effective_text
-        FROM source_changes sc
-        JOIN source_revision_change_summary src ON src.revision_id = sc.revision_id
-        JOIN workbench wb ON wb.unit_id = sc.unit_id
-        WHERE src.total_changes > 0
-          AND sc.change_type IN ('added', 'modified')
-        ORDER BY sc.revision_id, sc.unit_id, sc.created_at DESC
-      )
-      SELECT
-        id,
-        "version",
-        revision,
-        "detectedAt",
-        ${workbenchStatusCounts(database)}
-      FROM version_items
-      GROUP BY id, "version", revision, "detectedAt"
-      ORDER BY "detectedAt" DESC, "version" DESC, revision DESC, id DESC
-    `
-  ])
+      NULL::uuid AS id,
+      NULL::text AS "version",
+      NULL::text AS revision,
+      NULL::timestamptz AS "detectedAt",
+      total,
+      success,
+      info,
+      warning,
+      untranslated
+    FROM category_counts
 
-  const categories: EditorCategoryProgress[] = rows.map((row) => {
+    UNION ALL
+
+    SELECT
+      'version'::text AS "rowKind",
+      NULL::text AS category,
+      id,
+      "version",
+      revision,
+      "detectedAt",
+      total,
+      success,
+      info,
+      warning,
+      untranslated
+    FROM version_counts
+
+    ORDER BY
+      "rowKind" ASC,
+      category ASC NULLS LAST,
+      "detectedAt" DESC NULLS LAST,
+      "version" DESC NULLS LAST,
+      revision DESC NULLS LAST,
+      id DESC NULLS LAST
+  `
+
+  const categories: EditorCategoryProgress[] = []
+  const versions: EditorVersionProgress[] = []
+
+  for (const row of combinedRows) {
     const counts = toCounts(row)
+    const total = Number(row.total || 0)
 
-    return {
-      category: row.category,
-      total: Number(row.total || 0),
-      counts
+    if (row.rowKind === 'category' && row.category !== null) {
+      categories.push({
+        category: row.category,
+        total,
+        counts
+      })
+      continue
     }
-  })
 
-  const versions: EditorVersionProgress[] = versionRows.map(row => ({
-    id: row.id,
-    version: row.version,
-    revision: row.revision,
-    detectedAt: row.detectedAt,
-    total: Number(row.total || 0),
-    counts: toCounts(row)
-  }))
+    if (row.rowKind === 'version' && row.id !== null && row.version !== null && row.revision !== null && row.detectedAt !== null) {
+      versions.push({
+        id: row.id,
+        version: row.version,
+        revision: row.revision,
+        detectedAt: row.detectedAt,
+        total,
+        counts
+      })
+    }
+  }
 
   const overallCounts = categories.reduce<EditorProgressCounts>((counts, category) => {
     counts.success += category.counts.success
@@ -144,4 +246,14 @@ export async function getEditorOverview(): Promise<EditorOverviewResponse> {
     categories,
     versions
   }
+}
+
+const editorOverviewCache = createEditorOverviewCache(fetchEditorOverviewFromDatabase)
+
+export function invalidateEditorOverviewCache(): void {
+  editorOverviewCache.invalidate()
+}
+
+export function getEditorOverview(): Promise<EditorOverviewResponse> {
+  return editorOverviewCache.get()
 }
