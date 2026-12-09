@@ -347,12 +347,16 @@ test('spectators have no order and players may share an order', async (t) => {
 })
 
 test('unselected players have no image and keep all four orders', async (t) => {
-  assert.equal(PARTY_CHARACTER_IDS.length, 36)
+  assert.equal(PARTY_CHARACTER_IDS.length, 38)
   assert.equal(PARTY_CHARACTER_IDS.includes(PARTY_UNSELECTED_ID), false)
   assert.equal(isPartyCharacterId(PARTY_UNSELECTED_ID), true)
+  assert.equal(isPartyCharacterId('307'), true)
+  assert.equal(isPartyCharacterId('308'), true)
   assert.equal(getPartyCharacterImage(PARTY_UNSELECTED_ID), '')
   assert.equal(getPartyCharacterImage('spectator'), '')
   assert.equal(getPartyCharacterImage('101'), 'https://file.maynutlab.com/character/UT_Item_Hero_101.png')
+  assert.equal(getPartyCharacterImage('307'), 'https://file.maynutlab.com/character/UT_Item_Hero_307.png')
+  assert.equal(getPartyCharacterImage('308'), 'https://file.maynutlab.com/character/UT_Item_Hero_308.png')
   for (const value of ['Unselected', ' unselected ', 'unknown', '', null, 101]) {
     assert.equal(isPartyCharacterId(value), false)
   }
