@@ -1,4 +1,4 @@
-import { PARTY_CHARACTER_IDS, PARTY_ORDERS, PARTY_SPECTATOR_ID, PARTY_UNSELECTED_ID, type PartyClientMessage, type PartyErrorServerMessage, type PartyParticipant, type PartyRoomMessage, type PartyServerMessage } from '#shared/types/party'
+import { PARTY_ORDERS, isPartyCharacterId, type PartyClientMessage, type PartyErrorServerMessage, type PartyParticipant, type PartyRoomMessage, type PartyServerMessage } from '#shared/types/party'
 
 export function encodePartyClientMessage(message: PartyClientMessage): string {
   return JSON.stringify(message)
@@ -9,7 +9,7 @@ function isParticipant(value: unknown): value is PartyParticipant {
   const participant = value as Partial<PartyParticipant>
   return typeof participant.id === 'string'
     && typeof participant.nickname === 'string'
-    && (participant.characterId === PARTY_SPECTATOR_ID || participant.characterId === PARTY_UNSELECTED_ID || PARTY_CHARACTER_IDS.some(id => id === participant.characterId))
+    && isPartyCharacterId(participant.characterId)
     && (participant.order === null || PARTY_ORDERS.some(order => order === participant.order))
 }
 

@@ -1,4 +1,4 @@
-// Keep the catalogue explicit until the game provides a character data source.
+// Baseline playable catalogue; /api/party/characters unions this with live STRCharacter 3-digit IDs.
 export const PARTY_CHARACTER_IDS = [
   '101', '102', '103', '104', '105', '106', '107', '108', '109',
   '110', '111', '112', '113', '114', '115', '116', '117', '118', '119',
@@ -9,8 +9,9 @@ export const PARTY_CHARACTER_IDS = [
 export const PARTY_SPECTATOR_ID = 'spectator' as const
 export const PARTY_UNSELECTED_ID = 'unselected' as const
 export const PARTY_ORDERS = ['P1', 'P2', 'P3', 'P4'] as const
+export const PARTY_PLAYABLE_CHARACTER_ID_PATTERN = /^[1-9][0-9]{0,5}$/
 
-export type PartyGameCharacterId = typeof PARTY_CHARACTER_IDS[number]
+export type PartyGameCharacterId = `${number}`
 export type PartyCharacterId = PartyGameCharacterId | typeof PARTY_SPECTATOR_ID | typeof PARTY_UNSELECTED_ID
 export type PartyOrder = typeof PARTY_ORDERS[number]
 
@@ -21,10 +22,18 @@ export interface PartyCharacter {
   image: string
 }
 
-export function getPartyCharacterImage(id: PartyCharacterId): string {
-  return id === PARTY_SPECTATOR_ID || id === PARTY_UNSELECTED_ID
-    ? ''
-    : `https://file.maynutlab.com/character/UT_Item_Hero_${id}.png`
+export function isPlayablePartyCharacterId(value: unknown): value is PartyGameCharacterId {
+  return typeof value === 'string' && PARTY_PLAYABLE_CHARACTER_ID_PATTERN.test(value)
+}
+
+export function isPartyCharacterId(value: unknown): value is PartyCharacterId {
+  return value === PARTY_SPECTATOR_ID || value === PARTY_UNSELECTED_ID || isPlayablePartyCharacterId(value)
+}
+
+export function getPartyCharacterImage(id: PartyCharacterId | string): string {
+  return isPlayablePartyCharacterId(id)
+    ? `https://file.maynutlab.com/character/UT_Item_Hero_${id}.png`
+    : ''
 }
 
 export const PARTY_ROOM_ID_LENGTH = 6

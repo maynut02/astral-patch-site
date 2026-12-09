@@ -840,6 +840,32 @@ test('wire parsing retains domain validation and optional player order defaults'
   await hooks.close(peer, { code: 1000, reason: 'leave-room' })
 })
 
+test('ws route accepts future numeric character IDs and rejects malformed IDs', async () => {
+  const peer = createPeer('wire-future-hero')
+  hooks.open(peer)
+  assert.equal((await partyChat.createPartyRoom('801032')).ok, true)
+
+  for (const invalidId of ['0', '0101', '-1', '../307', '1000000', 'invalid']) {
+    await send(peer, { type: 'JOIN', roomId: '801032', nickname: '신규캐', characterId: invalidId })
+    assert.equal(lastOfType(peer, 'ERROR').code, 'INVALID_CHARACTER')
+  }
+
+  const joined = await join(peer, { roomId: '801032', nickname: '신규캐', characterId: '309', order: 'P2' })
+  assert.equal(joined.participants[0].characterId, '309')
+  assert.equal(joined.participants[0].order, 'P2')
+
+  await send(peer, { type: 'SET_CHARACTER', characterId: '131' })
+  assert.equal(lastOfType(peer, 'PARTICIPANTS').participants[0].characterId, '131')
+  assert.equal(lastOfType(peer, 'PARTICIPANTS').participants[0].order, 'P2')
+
+  for (const invalidId of ['0', '0101', '-1', '../307', '1000000']) {
+    await send(peer, { type: 'SET_CHARACTER', characterId: invalidId })
+    assert.equal(lastOfType(peer, 'ERROR').code, 'INVALID_CHARACTER')
+  }
+
+  await hooks.close(peer, { code: 1000, reason: 'leave-room' })
+})
+
 test('shared websocket origin and proxy helpers preserve both route policies', async () => {
   const previous = {
     NODE_ENV: process.env.NODE_ENV,

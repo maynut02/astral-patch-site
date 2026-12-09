@@ -1,12 +1,9 @@
 import { createHash } from 'node:crypto'
 import {
-  PARTY_CHARACTER_IDS,
   PARTY_ORDERS,
   PARTY_ROOM_ID_PATTERN,
-  PARTY_SPECTATOR_ID,
-  PARTY_UNSELECTED_ID,
   getPartyTextLength,
-  type PartyCharacterId,
+  isPartyCharacterId,
   type PartyConnectionDiagnostics,
   type PartyParticipant,
   type PartyOrder,
@@ -194,11 +191,6 @@ export function createPartyChatState() {
     }
 
     return normalized
-  }
-
-  function isPartyCharacterId(value: unknown): value is PartyCharacterId {
-    return typeof value === 'string'
-      && (value === PARTY_SPECTATOR_ID || value === PARTY_UNSELECTED_ID || PARTY_CHARACTER_IDS.some(id => id === value))
   }
 
   function isPartyOrder(value: unknown): value is PartyOrder {

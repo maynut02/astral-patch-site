@@ -49,7 +49,7 @@ sequenceDiagram
 - `roomId`는 trim 후 숫자 6자리 문자열입니다. 숫자로 변환하지 않아 앞자리 0이 유지됩니다.
 - 닉네임 검사는 동시 입장 경합에 대비해 WebSocket `JOIN`에서 다시 합니다.
 
-`GET /api/party/characters`는 `{ id, name, nickname, image }[]`를 반환합니다(5분 캐시). DB의 `kind=str`, `namespace=STRCharacter`에서 `unit_key={id}0`이 이름, `{id}1`이 별명이며, 승인된 한국어 번역 → 영어 → 중국어 원문 순으로 고릅니다. 이미지는 `https://file.maynutlab.com/character/UT_Item_Hero_{id}.png`입니다.
+`GET /api/party/characters`는 `{ id, name, nickname, image }[]`를 반환합니다(5분 캐시). DB의 `kind=str`, `namespace=STRCharacter`에서 3자리 캐릭터 ID(`100`~`999`) 중 `unit_key={id}0`(이름)과 `{id}1`(별명)이 모두 있는 항목을 자동 탐색해 `PARTY_CHARACTER_IDS` 기본 목록과 합집합·숫자 오름차순으로 정렬합니다(4자리 NPC/보스 제외). 텍스트는 승인된 한국어 번역 → 영어 → 중국어 원문 순으로 고르며 누락 시 `캐릭터 #{id}`로 표시합니다. 이미지는 `https://file.maynutlab.com/character/UT_Item_Hero_{id}.png`입니다.
 
 ## WebSocket 프로토콜
 
@@ -80,7 +80,7 @@ sequenceDiagram
 
 ### 캐릭터와 순서
 
-- 캐릭터 ID는 문자열이며 `shared/types/party.ts`의 `PARTY_CHARACTER_IDS`(`101`~`130`, `301`~`308`, 38개)와 특수 값 `spectator`(관전), `unselected`(참가했지만 미선택)를 서버가 검증합니다.
+- 캐릭터 ID는 문자열이며 서버·클라이언트 프로토콜 검증(`shared/types/party.ts`의 `isPartyCharacterId`)은 특수 값 `spectator`(관전), `unselected`(참가했지만 미선택)와 1~6자리 양의 정수 문자열(`1`~`999999`, 선행 0 불가, `/^[1-9][0-9]{0,5}$/`)을 허용합니다. 신규 캐릭터가 게임에 추가되어도 사이트 재배포 없이 방 입장·캐릭터 변경·실시간 프레임 수신이 끊기지 않습니다(`PARTY_CHARACTER_IDS`는 `101`~`130`, `301`~`308` 38개 기본 목록).
 - 웹의 기본 입장은 `spectator` + 순서 `null`입니다. 관전 중에는 순서를 고를 수 없습니다.
 - 관전에서 캐릭터나 `unselected`로 바꾸면 `P1`부터 시작하고, 플레이어 상태끼리 바꾸면 순서를 유지합니다. 관전으로 바꾸면 `null`이 됩니다. 순서(`P1`~`P4`)는 중복 선택할 수 있습니다.
 - `JOIN.order`를 생략하면 플레이어는 `P1`로 시작합니다. 명시적 `null`이나 잘못된 값은 `INVALID_ORDER`입니다.
