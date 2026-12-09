@@ -14,7 +14,7 @@ let maintenanceTimer: ReturnType<typeof setInterval> | undefined
 const HEARTBEAT_PING_PAYLOAD = 'party-presence'
 
 /** @internal 저장소 주입 및 방 조회 테스트 seam. */
-export const { setPartyChatStore, getRetainedPartySessionIds, normalizePartyNickname, isPartyNicknameTaken, canResumePartyParticipant, normalizePartyRoomId, isPartyCharacterId } = context
+export const { setPartyChatStore, getRetainedPartySessionIds, normalizePartyNickname, isPartyNicknameTaken, canResumePartyParticipant, normalizePartyRoomId } = context
 
 export function getPartyChatStore(): PartyChatStore {
   return state.store

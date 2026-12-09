@@ -910,9 +910,13 @@ export const chatState = {
   get recovering() { return recovering },
   get admissionErrorCode() { return admissionErrorCode },
   get messages() { return messages },
-  get submittingNickname() { return submittingNickname }
+  get submittingNickname() { return submittingNickname },
+  get characterId() { return characterId },
+  get order() { return order },
+  get characterSearch() { return characterSearch },
+  get visibleCharacters() { return visibleCharacters }
 }
-export { refreshRoom, submitNickname }
+export { refreshRoom, submitNickname, selectCharacter, selectOrder, characterName, characterImage, characterIcon }
 `
 
 let pageLoadCount = 0
@@ -1086,16 +1090,99 @@ test('malformed server frames are ignored before they reach client state', () =>
       { type: 'JOINED', participants: null },
       { type: 'CHAT', message: { kind: 'chat' } },
       { type: 'PARTICIPANTS', participants: [null] },
+      { type: 'PARTICIPANTS', participants: [participant('bad-zero', '영', '0')] },
+      { type: 'PARTICIPANTS', participants: [participant('bad-pad', '선행영', '0101')] },
+      { type: 'PARTICIPANTS', participants: [participant('bad-neg', '음수', '-1')] },
+      { type: 'PARTICIPANTS', participants: [participant('bad-path', '경로', '../307')] },
+      { type: 'PARTICIPANTS', participants: [participant('bad-overflow', '범위초과', '1000000')] },
       { type: 'UNKNOWN' }
     ]) socket.receive(message)
-    assert.equal(warnings.length, 5)
+    assert.equal(warnings.length, 10)
     assert.equal(context.chat.status.value, 'connecting')
     assert.deepEqual(context.chat.messages.value, [])
-    socket.receive(joinedMessage())
+    socket.receive(joinedMessage({
+      participants: [participant('self'), participant('future-hero', '신규유저', '309', 'P2')]
+    }))
     assert.equal(context.chat.status.value, 'connected')
+    assert.equal(context.chat.participants.value.find(item => item.id === 'future-hero')?.characterId, '309')
+
+    socket.receive({
+      type: 'CHAT',
+      message: {
+        kind: 'chat',
+        id: 'future-chat-1',
+        clientMessageId: 'future-client-1',
+        participant: participant('future-hero', '신규유저', '999999', 'P2'),
+        text: '새 캐릭터로 인사합니다',
+        createdAt: new Date().toISOString()
+      }
+    })
+    assert.equal(context.chat.messages.value.at(-1)?.participant.characterId, '999999')
+    assert.equal(warnings.length, 10)
   } finally {
     console.warn = originalWarn
   }
+})
+
+test('party room page exposes unselected picker with order support and renders unlisted heroes cleanly', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000 })
+  setupPageEnv({
+    storedResume: { version: 1, roomId, sessionId: 'session-1', nicknameKey: '앨리스', reconnectToken: 'token-1' },
+    fetchImpl: async () => ({ roomId, participantCount: 1, createdAt: new Date().toISOString() })
+  })
+  storageState.local.set('party-nickname', '앨리스')
+  const page = await loadPage()
+  runMounted(page)
+  await flushAsync()
+
+  assert.deepEqual(
+    page.chatState.visibleCharacters.value.slice(0, 2).map(option => [option.id, option.name]),
+    [['spectator', '관전'], ['unselected', '미선택']]
+  )
+  page.chatState.characterSearch.value = '미선택'
+  assert.deepEqual(page.chatState.visibleCharacters.value.map(option => option.id), ['unselected'])
+  page.chatState.characterSearch.value = ''
+
+  const socket = FakeWebSocket.instances[0]
+  socket.open()
+  socket.receive(joinedMessage({
+    participants: [
+      participant('self', '앨리스', 'spectator', null),
+      participant('future', '신규', '309', 'P2')
+    ]
+  }))
+  await flushAsync()
+
+  // 관전 상태에서는 순서를 선택할 수 없다.
+  page.selectOrder('P3')
+  assert.equal(socket.sent.some(message => message.type === 'SET_ORDER'), false)
+
+  // 미선택으로 전환하면 P1~P4 순서를 선택할 수 있다.
+  page.selectCharacter('unselected')
+  assert.deepEqual(socket.sent.at(-1), { type: 'SET_CHARACTER', characterId: 'unselected' })
+  socket.receive({
+    type: 'PARTICIPANTS',
+    participants: [
+      participant('self', '앨리스', 'unselected', 'P1'),
+      participant('future', '신규', '309', 'P2')
+    ]
+  })
+  await flushAsync()
+  assert.equal(page.chatState.characterId.value, 'unselected')
+  assert.equal(page.chatState.order.value, 'P1')
+
+  page.selectOrder('P3')
+  assert.deepEqual(socket.sent.at(-1), { type: 'SET_ORDER', order: 'P3' })
+
+  // 목록에 없는 신규 캐릭터 ID도 깨지지 않고 폴백 이름·이미지 URL·아이콘 계약을 유지한다.
+  assert.equal(page.characterName('309'), '캐릭터 #309')
+  assert.equal(page.characterImage('309'), 'https://file.maynutlab.com/character/UT_Item_Hero_309.png')
+  assert.equal(page.characterIcon('309'), undefined)
+  assert.equal(page.characterName('unselected'), '미선택')
+  assert.equal(page.characterImage('unselected'), '')
+  assert.equal(page.characterIcon('unselected'), 'i-tabler-user-question')
+
+  unmountPage()
 })
 
 test('nickname validation and input attributes share party limits', async () => {

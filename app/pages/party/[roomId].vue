@@ -5,6 +5,7 @@ import {
   PARTY_ORDERS,
   PARTY_ROOM_ID_PATTERN,
   PARTY_SPECTATOR_ID,
+  PARTY_UNSELECTED_ID,
   getPartyCharacterImage as characterImage,
   getPartyTextLength,
   type PartyCharacter,
@@ -158,6 +159,7 @@ const visibleCharacters = computed(() => {
   const query = characterSearch.value.trim().toLocaleLowerCase()
   const options: { id: PartyCharacterId, name: string, nickname: string, image: string }[] = [
     { id: PARTY_SPECTATOR_ID, name: '관전', nickname: '', image: '' },
+    { id: PARTY_UNSELECTED_ID, name: '미선택', nickname: '순서 선택 가능', image: '' },
     ...characters.value
   ]
   return options.filter(character => `${character.id} ${character.name} ${character.nickname}`.toLocaleLowerCase().includes(query))
@@ -543,7 +545,7 @@ function togglePip() {
                 alt=""
                 class="size-5"
               />
-              <span class="px-1 text-xs font-semibold" :class="order ? orderColors[order] : 'bg-muted text-muted'">{{ order || '관전' }}</span>
+              <span class="px-1 text-xs font-semibold" :class="order ? orderColors[order] : 'bg-muted text-muted'">{{ order || (characterId === PARTY_SPECTATOR_ID ? '관전' : '미선택') }}</span>
             </UButton>
           </UTooltip>
           <UTooltip
@@ -860,7 +862,7 @@ function togglePip() {
                       </div>
                       <div class="min-w-0 flex-1">
                         <div class="mb-1 flex items-center gap-1.5">
-                          <span class="shrink-0 px-1 py-px text-xs font-semibold" :class="message.participant.order ? orderColors[message.participant.order] : 'bg-muted text-muted'">{{ message.participant.order || '관전' }}</span>
+                          <span class="shrink-0 px-1 py-px text-xs font-semibold" :class="message.participant.order ? orderColors[message.participant.order] : 'bg-muted text-muted'">{{ message.participant.order || (message.participant.characterId === PARTY_SPECTATOR_ID ? '관전' : '미선택') }}</span>
                           <span class="truncate text-xs font-medium" :class="activeParticipantIds.has(message.participant.id) || 'delivery' in message ? 'text-toned' : 'text-dimmed'">{{ message.participant.nickname }}</span>
                           <UIcon
                             v-if="!activeParticipantIds.has(message.participant.id) && !('delivery' in message)"

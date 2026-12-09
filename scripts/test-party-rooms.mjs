@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { canResumePartyParticipant, changePartyCharacter, changePartyOrder, createPartyRoom, getPartyHistory, getPartyRoom, isPartyCharacterId, isPartyNicknameTaken, joinPartyRoom, normalizePartyNickname, normalizePartyRoomId, recordPartyJoin, registerPartyConnection, removePartyConnection, sendPartyChat, setPartyChatStore, setPartyPresenceListener, touchPartyConnection } from '../server/utils/party-chat.ts'
+import { canResumePartyParticipant, changePartyCharacter, changePartyOrder, createPartyRoom, getPartyHistory, getPartyRoom, isPartyNicknameTaken, joinPartyRoom, normalizePartyNickname, normalizePartyRoomId, recordPartyJoin, registerPartyConnection, removePartyConnection, sendPartyChat, setPartyChatStore, setPartyPresenceListener, touchPartyConnection } from '../server/utils/party-chat.ts'
+import { buildPartyCharacters } from '../server/utils/party-characters.ts'
 import { PARTY_LIMITS } from '../server/utils/party-chat-limits.ts'
-import { PARTY_CHARACTER_IDS, PARTY_MAX_NICKNAME_LENGTH, PARTY_MAX_TEXT_LENGTH, PARTY_ORDERS, PARTY_UNSELECTED_ID, getPartyCharacterImage, getPartyTextLength } from '../shared/types/party.ts'
+import { PARTY_CHARACTER_IDS, PARTY_MAX_NICKNAME_LENGTH, PARTY_MAX_TEXT_LENGTH, PARTY_ORDERS, PARTY_UNSELECTED_ID, getPartyCharacterImage, getPartyTextLength, isPartyCharacterId, isPlayablePartyCharacterId } from '../shared/types/party.ts'
 
 // node --experimental-strip-types scripts/test-party-rooms.mjs
 const storedRooms = new Map()
@@ -350,15 +351,19 @@ test('unselected players have no image and keep all four orders', async (t) => {
   assert.equal(PARTY_CHARACTER_IDS.length, 38)
   assert.equal(PARTY_CHARACTER_IDS.includes(PARTY_UNSELECTED_ID), false)
   assert.equal(isPartyCharacterId(PARTY_UNSELECTED_ID), true)
-  assert.equal(isPartyCharacterId('307'), true)
-  assert.equal(isPartyCharacterId('308'), true)
+  assert.equal(isPlayablePartyCharacterId(PARTY_UNSELECTED_ID), false)
+  assert.equal(isPlayablePartyCharacterId('spectator'), false)
+  for (const id of ['1', '101', '307', '308', '309', '999999']) {
+    assert.equal(isPlayablePartyCharacterId(id), true)
+    assert.equal(isPartyCharacterId(id), true)
+    assert.equal(getPartyCharacterImage(id), `https://file.maynutlab.com/character/UT_Item_Hero_${id}.png`)
+  }
   assert.equal(getPartyCharacterImage(PARTY_UNSELECTED_ID), '')
   assert.equal(getPartyCharacterImage('spectator'), '')
-  assert.equal(getPartyCharacterImage('101'), 'https://file.maynutlab.com/character/UT_Item_Hero_101.png')
-  assert.equal(getPartyCharacterImage('307'), 'https://file.maynutlab.com/character/UT_Item_Hero_307.png')
-  assert.equal(getPartyCharacterImage('308'), 'https://file.maynutlab.com/character/UT_Item_Hero_308.png')
-  for (const value of ['Unselected', ' unselected ', 'unknown', '', null, 101]) {
+  for (const value of ['0', '0101', '-1', '1000000', '../307', '307/x', '101 ', ' 101', '１０１', 'Unselected', ' unselected ', 'unknown', '', null, 101]) {
+    assert.equal(isPlayablePartyCharacterId(value), false)
     assert.equal(isPartyCharacterId(value), false)
+    assert.equal(getPartyCharacterImage(value), '')
   }
 
   assert.equal((await createPartyRoom('223345')).ok, true)
@@ -1694,4 +1699,95 @@ test('chat recipients include peers admitted ahead of the queued chat', async (t
   assert.equal(joined.ok, true)
   assert.equal(joined.messages.some(message => message.kind === 'chat'), false)
   assert.deepEqual((await chat).peers, [writer, joiner])
+})
+
+test('buildPartyCharacters auto-discovers 3-digit STRCharacter heroes, excludes 4-digit NPCs, and unions baseline IDs', () => {
+  const rows = [
+    { unit_key: '1010', text: '파르난' },
+    { unit_key: '1011', text: '레지스탕스 리더' },
+    { unit_key: '3080', text: '사쿠라바 에마' },
+    { unit_key: '3081', text: '에마' },
+    // Future 3-digit playable heroes (auto-discovered without code deploy)
+    { unit_key: '1310', text: '신규 오리지널' },
+    { unit_key: '1311', text: '오리지널 별명' },
+    { unit_key: '3090', text: '신규 콜라보' },
+    { unit_key: '3091', text: '콜라보 별명' },
+    // 4-digit PvE NPCs/bosses must be excluded
+    { unit_key: '10010', text: '도적 너구리' },
+    { unit_key: '10011', text: '몬스터' },
+    { unit_key: '20260', text: '보스 캐릭터' },
+    { unit_key: '20261', text: '보스 별명' },
+    // Incomplete, blank-name, leading-zero, or non-name/nickname keys must be excluded
+    { unit_key: '3100', text: '별명 없음' },
+    { unit_key: '3111', text: '이름 없음' },
+    { unit_key: '3120', text: '   ' },
+    { unit_key: '3121', text: '빈 이름 별명' },
+    { unit_key: '3083', text: '프로필 설명' },
+    { unit_key: '0010', text: '선행 0 이름' },
+    { unit_key: '0011', text: '선행 0 별명' }
+  ]
+
+  const characters = buildPartyCharacters(rows)
+  assert.equal(characters.length, PARTY_CHARACTER_IDS.length + 2)
+  assert.deepEqual(
+    characters.map(character => Number(character.id)),
+    [...characters.map(character => Number(character.id))].sort((a, b) => a - b)
+  )
+
+  const byId = new Map(characters.map(character => [character.id, character]))
+  assert.deepEqual(byId.get('101'), {
+    id: '101',
+    name: '파르난',
+    nickname: '레지스탕스 리더',
+    image: 'https://file.maynutlab.com/character/UT_Item_Hero_101.png'
+  })
+  assert.deepEqual(byId.get('131'), {
+    id: '131',
+    name: '신규 오리지널',
+    nickname: '오리지널 별명',
+    image: 'https://file.maynutlab.com/character/UT_Item_Hero_131.png'
+  })
+  assert.deepEqual(byId.get('309'), {
+    id: '309',
+    name: '신규 콜라보',
+    nickname: '콜라보 별명',
+    image: 'https://file.maynutlab.com/character/UT_Item_Hero_309.png'
+  })
+  // Baseline ID missing from DB rows falls back to `캐릭터 #${id}`
+  assert.deepEqual(byId.get('307'), {
+    id: '307',
+    name: '캐릭터 #307',
+    nickname: '',
+    image: 'https://file.maynutlab.com/character/UT_Item_Hero_307.png'
+  })
+  for (const excluded of ['1001', '2026', '310', '311', '312', '001']) {
+    assert.equal(byId.has(excluded), false)
+  }
+})
+
+test('rooms admit and update future unlisted playable character IDs while rejecting malformed IDs', async (t) => {
+  const peer = { id: 'future-hero-peer', send() {}, close() {} }
+  t.after(async () => {
+    await removePartyConnection(peer)
+  })
+  await createPartyRoom('774415')
+  assert.equal(registerPartyConnection(peer, peer.id), true)
+
+  for (const invalidId of ['0', '0101', '-1', '../307', '1000000']) {
+    assert.equal((await joinPartyRoom(peer, { roomId: '774415', nickname: '미래영웅', characterId: invalidId })).code, 'INVALID_CHARACTER')
+  }
+
+  const joined = await joinPartyRoom(peer, { roomId: '774415', nickname: '미래영웅', characterId: '309', order: 'P2' })
+  assert.equal(joined.ok, true)
+  assert.equal(joined.participants[0].characterId, '309')
+  assert.equal(joined.participants[0].order, 'P2')
+
+  const changed = await changePartyCharacter(peer, '131')
+  assert.equal(changed.ok, true)
+  assert.equal(changed.participants[0].characterId, '131')
+  assert.equal(changed.participants[0].order, 'P2')
+
+  for (const invalidId of ['0', '0101', '-1', '../307', '1000000']) {
+    assert.equal((await changePartyCharacter(peer, invalidId)).code, 'INVALID_CHARACTER')
+  }
 })

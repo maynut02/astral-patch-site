@@ -106,8 +106,8 @@ test('Party HTTP and WebSocket integration', { timeout: 60_000 }, async (t) => {
   await t.test('load the complete character catalogue', async () => {
     const result = await request('/api/party/characters')
     assert.equal(result.status, 200)
-    assert.equal(result.body.length, 38)
-    assert.equal(new Set(result.body.map(character => character.id)).size, 38)
+    assert.ok(result.body.length >= 38)
+    assert.equal(new Set(result.body.map(character => character.id)).size, result.body.length)
     for (const id of ['101', '130', '301', '306', '307', '308']) {
       const character = result.body.find(item => item.id === id)
       assert.ok(character?.name.trim())
@@ -224,11 +224,13 @@ test('Party HTTP and WebSocket integration', { timeout: 60_000 }, async (t) => {
   })
 
   await t.test('change characters inside a joined room and sync message avatars', async () => {
-    let offset = alice.messages.length
-    alice.send({ type: 'SET_CHARACTER', characterId: 'invalid' })
-    assert.equal((await alice.wait(message => message.type === 'ERROR', offset)).code, 'INVALID_CHARACTER')
+    for (const invalidId of ['invalid', '0', '0101', '../307']) {
+      const errOffset = alice.messages.length
+      alice.send({ type: 'SET_CHARACTER', characterId: invalidId })
+      assert.equal((await alice.wait(message => message.type === 'ERROR', errOffset)).code, 'INVALID_CHARACTER')
+    }
 
-    offset = alice.messages.length
+    let offset = alice.messages.length
     const bobOffset = bob.messages.length
     alice.send({ type: 'SET_CHARACTER', characterId: '306' })
     const ownPresence = await alice.wait(message => message.type === 'PARTICIPANTS' && message.participants.some(participant => participant.id === aliceId && participant.characterId === '306'), offset)
