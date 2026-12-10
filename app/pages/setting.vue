@@ -6,6 +6,7 @@ import {
   type UserProfileDetails,
   type UserSocialLink
 } from '#shared/types/profile'
+import { isReviewerRole } from '#shared/types/user'
 import {
   getHandleInitial,
   getPublicProfilePath,
@@ -52,6 +53,7 @@ const deleteError = ref('')
 const publicProfilePath = computed(() => getPublicProfilePath(state.handle))
 const initial = computed(() => getHandleInitial(state.handle))
 const isBot = computed(() => String(user.value?.role || 'user') === 'bot')
+const isReviewer = computed(() => isReviewerRole(user.value?.role))
 const canDeleteAccount = computed(() =>
   deleteConfirmation.value.trim() === '탈퇴' && !deleting.value && !isBot.value
 )
@@ -357,6 +359,11 @@ async function deleteAccount(): Promise<void> {
       </UForm>
     </UCard>
 
+    <SettingApiTokenSection
+      :is-bot="isBot"
+      :is-reviewer="isReviewer"
+    />
+
     <UCard :ui="{ header: 'px-5 py-4 sm:px-6', body: 'px-5 py-5 sm:px-6' }">
       <template #header>
         <div>
@@ -395,7 +402,7 @@ async function deleteAccount(): Promise<void> {
             color="error"
             variant="soft"
             icon="i-tabler-alert-triangle"
-            description="프로필과 개인 정보는 삭제되며, 번역·용어집·댓글 등 작성한 콘텐츠와 기록은 ‘탈퇴한 사용자’로 보존됩니다. 비공개 용어집은 공개되지 않으며 같은 Google 계정으로 다시 가입해도 접근할 수 없습니다."
+            description="프로필·개인 정보와 발급된 모든 API 토큰은 즉시 삭제·폐기되며, 번역·용어집·댓글 등 작성한 콘텐츠와 기록은 ‘탈퇴한 사용자’로 보존됩니다. 비공개 용어집은 공개되지 않으며 같은 Google 계정으로 다시 가입해도 접근할 수 없습니다."
           />
 
           <UFormField label="확인을 위해 ‘탈퇴’를 입력해 주세요.">

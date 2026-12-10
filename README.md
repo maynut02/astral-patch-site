@@ -30,7 +30,7 @@ Astral Party 한국어 패치 커뮤니티 사이트 — <https://astral.maynutl
 | 파티 채팅 | `/party`, `/party/:roomId` | 인게임 방 ID 기반 WebSocket 채팅, PiP 창 |
 | 모드 허브 | `/mod`, `/mod/:id` | GitHub 저장소 기반 모드 등록·조회·릴리즈 다운로드 |
 | 커뮤니티 | `/notice`, `/contributor`, `/status`, `/@:handle` | 공지, 기여자, 패치 감시 상태, 공개 프로필 |
-| 계정·관리 | `/setup`, `/setting`, `/admin` | Google 로그인 초기 설정, 계정 설정, 사용자 역할·패치 감시·번역 팩 배포 관리 |
+| 계정·관리 | `/setup`, `/setting`, `/admin` | Google 로그인 초기 설정, 계정·API 토큰 설정, 사용자 역할·패치 감시·번역 팩 배포 관리 |
 
 ## 기술 스택
 

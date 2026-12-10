@@ -1,6 +1,6 @@
 import { createError } from 'h3'
 import type { EditorBatchSaveResponse } from '#shared/types/editor'
-import { requireCurrentSessionUser } from '../../../utils/auth-user'
+import { requireEditorAuth } from '../../../utils/editor-auth'
 import { parseEditorUnitId, saveEditorTranslation } from '../../../utils/editor-changes'
 import { assertEditorMutationRateLimit } from '../../../utils/editor-rate-limit'
 import { readJsonBody } from '../../../utils/request-security'
@@ -15,7 +15,7 @@ interface BatchSaveItemInput {
 }
 
 export default defineEventHandler(async (event): Promise<EditorBatchSaveResponse> => {
-  const user = await requireCurrentSessionUser(event)
+  const user = await requireEditorAuth(event, 'editor:write')
   const body = await readJsonBody(event)
 
   const rawItems = requireBatchItems(body.items, MAX_BATCH_ITEMS, `Batch must contain between 1 and ${MAX_BATCH_ITEMS} items`)

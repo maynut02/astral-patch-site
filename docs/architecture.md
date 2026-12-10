@@ -56,6 +56,12 @@ Google OAuth(`nuxt-auth-utils`)로 로그인합니다. 첫 로그인 시 `app_us
 
 - 세션은 봉인된 쿠키(`nuxt-session`)이며 30일 sliding 만료입니다. HTML GET 요청에서 `refreshedAt` 기준 24시간에 한 번만 쿠키를 다시 발급합니다(`server/middleware/session-refresh.ts`).
 - 권한이 필요한 작업은 세션 값을 그대로 믿지 않고 `server/utils/auth-user.ts`의 헬퍼로 DB 계정을 다시 확인합니다. DB와 세션이 다르면 세션을 동기화합니다.
+- **개인 API 토큰 (에디터 API 전용)**: 핸들을 설정한 로그인 사용자는 `/setting`에서 개인 API 토큰(`Authorization: Bearer astp_...`)을 사용자당 최대 10개까지 발급·폐기할 수 있습니다(`server/utils/api-tokens.ts`, `server/utils/editor-auth.ts`).
+  - 형식은 `astp_` + 32바이트 CSPRNG(base64url)이며 DB(`api_tokens`)에는 `token_prefix`와 `SHA-256` 해시만 저장하고 원문은 발급 응답에서 1회만 반환합니다(`Cache-Control: no-store`).
+  - 허용 범위는 `/api/editor/*` 엔드포인트에 한정되며 `/api/profile*`(`/api/profile/tokens*` 포함), `/api/admin/**`, `/api/mods/**`, `/api/notices/**`, `/api/party/**`, `/auth/**`에서는 세션 쿠키만 허용합니다.
+  - 스코프는 `editor:read`, `editor:write`, `editor:review` 3단계입니다(`editor:write`·`editor:review`는 `editor:read` 포함). `editor:review`는 `verified`·`admin`만 발급·사용할 수 있으며 매 요청마다 DB `app_users.role`을 실시간 교차 검증합니다.
+  - 에디터 엔드포인트에 `Authorization` 헤더가 포함된 경우 쿠키 세션이나 익명으로 폴백하지 않고 무효·만료·폐기·형식 오류 시 즉시 `401 Unauthorized`(`WWW-Authenticate: Bearer realm="editor-api"`)를 반환합니다.
+  - 계정 탈퇴 시 `api_tokens.user_id`의 `ON DELETE CASCADE`로 발급된 모든 토큰이 즉시 삭제됩니다.
 
 ## 실시간 갱신
 
@@ -82,10 +88,10 @@ Google OAuth(`nuxt-auth-utils`)로 로그인합니다. 첫 로그인 시 `app_us
 
 상태를 바꾸는 요청은 다음을 거칩니다.
 
-- same-origin 검사 (`assertMutationRequest`)
-- JSON content type과 body 최대 128 KiB (`readJsonBody`)
-- 사용자별 분·시간 단위 요청 제한 (`editor-rate-limit.ts`, `mod-rate-limit.ts`, DB `request_rate_limit_counters`)
-- 세션 사용자의 DB 재확인
+- same-origin 검사 (`assertMutationRequest`): 쿠키 기반 요청에 항상 적용되며, 에디터 API에서 Bearer 토큰 인증이 완료된 요청(`event.context.editorAuthMethod === 'bearer'`)에 한해 우회합니다.
+- JSON content type과 body 최대 128 KiB (`readJsonBody`, Bearer 요청에도 동일 적용)
+- 사용자별 분·시간 단위 요청 제한 (`editor-rate-limit.ts`, `mod-rate-limit.ts`, `api-tokens.ts` 토큰 관리 `10/분·30/시간` 및 무효 Bearer IP `60/분`, DB `request_rate_limit_counters`). 에디터 API 제한은 쿠키·Bearer 토큰이 동일 사용자 한도를 공유합니다.
+- 세션 사용자 또는 Bearer 토큰 소유자의 DB 실시간 재확인
 - `postgres` 태그드 템플릿 파라미터 바인딩 (문자열 SQL 결합 금지)
 
 웹 요청에서는 DDL을 실행하지 않습니다. PostgreSQL은 loopback에만 바인딩합니다.
@@ -103,6 +109,6 @@ Google OAuth(`nuxt-auth-utils`)로 로그인합니다. 첫 로그인 시 `app_us
 | 모드 | `/api/mods`, `/api/mods/:id` ([mod-hub.md](mod-hub.md)) |
 | 파티 | `POST /api/party/rooms`, `GET /api/party/characters` |
 | 공개 정보 | `/api/releases`, `/api/status`, `/api/notices`, `/api/contributors`, `/api/astral-server`, `GET /api/users/:handle` |
-| 계정 | `GET`/`PATCH`/`DELETE /api/profile` |
+| 계정 | `GET`/`PATCH`/`DELETE /api/profile`, `GET`/`POST /api/profile/tokens`, `DELETE /api/profile/tokens/:id` (세션 전용) |
 | 관리자 | `/api/admin/users`, `/api/admin/patch-watcher`, `/api/admin/translation-pack`, `POST /api/notices` |
 | 인증 | `/auth/login`, `/auth/google`, `/auth/continue` |

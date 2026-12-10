@@ -20,7 +20,7 @@ const migrations = [
   '0001_initial.sql', '0002_user_profile_details.sql', '0003_user_game_profile_constraints.sql',
   '0007_editor_comments.sql', '0008_notices.sql', '0010_translation_change_kind.sql',
   '0013_mod_hub.sql', '0014_mod_numeric_ids.sql', '0017_translation_pack_publications.sql',
-  '0018_translation_change_publication.sql', '0019_editor_glossary.sql'
+  '0018_translation_change_publication.sql', '0019_editor_glossary.sql', '0023_api_tokens.sql'
 ]
 const ownershipMigration = readFileSync(path.join(root, 'database/migrations/0021_team_dictionary_ownership.sql'), 'utf8')
 const author = { id: 'google-author', role: 'verified' }
@@ -96,7 +96,8 @@ async function harness(context, { beforeOwnershipMigration = false } = {}) {
     remove: loader.load('server/utils/user-account.ts').deleteUserAccount,
     dictionaries: loader.load('server/utils/editor-dictionary.ts'),
     glossary: loader.load('server/utils/editor-dictionary/glossary.ts'),
-    auth: loader.load('server/utils/auth-user.ts')
+    auth: loader.load('server/utils/auth-user.ts'),
+    apiTokens: loader.load('server/utils/api-tokens.ts')
   }
 }
 
@@ -173,13 +174,21 @@ async function seed(h) {
 integrationTest('account: all authored content and histories survive, identities are removed, private access never transfers back', async (context) => {
   const h = await harness(context)
   const fixture = await seed(h)
+  const { token: authorToken } = await h.apiTokens.createUserApiToken(author.id, {
+    name: '삭제 검증 토큰',
+    scopes: ['editor:read', 'editor:write'],
+    expiresIn: '90d'
+  })
+  assert.equal((await h.apiTokens.verifyApiToken(authorToken))?.user.id, author.id)
   const before = await snapshot(h.database)
   assert.equal((await h.auth.getCurrentSessionUser({})).id, author.id)
   await h.remove(author.id)
   assert.equal(await h.auth.getCurrentSessionUser({}), null)
+  assert.equal(await h.apiTokens.verifyApiToken(authorToken), null)
   await assert.rejects(h.auth.requireCurrentSessionUser({}), error => error.statusCode === 401)
   assert.equal((await h.database`SELECT * FROM app_users WHERE google_sub = ${author.id}`).length, 0)
   assert.equal((await h.database`SELECT * FROM app_user_social_links WHERE user_id = ${author.id}`).length, 0)
+  assert.equal((await h.database`SELECT * FROM api_tokens WHERE user_id = ${author.id}`).length, 0)
   const [tombstone] = await h.database`SELECT * FROM app_users WHERE google_sub LIKE 'deleted:%'`
   assert.match(tombstone.google_sub, /^deleted:[0-9a-f-]{36}$/)
   assert.equal(tombstone.email, `${tombstone.google_sub}@system.local`)
@@ -199,6 +208,7 @@ integrationTest('account: all authored content and histories survive, identities
   assert.equal(renewed.googleSub, author.id)
   assert.equal(renewed.handle, null)
   assert.equal(renewed.role, 'user')
+  assert.equal(await h.apiTokens.verifyApiToken(authorToken), null)
   await assert.rejects(h.dictionaries.requireDictionary(h.database, fixture.privateDictionary.id, { id: renewed.googleSub, role: renewed.role }), error => error.statusCode === 404)
   assert.equal((await h.dictionaries.requireDictionary(h.database, fixture.publicDictionary.id, outsider)).ownerId, tombstone.google_sub)
   assert.equal((await h.dictionaries.requireDictionary(h.database, fixture.team.id, reviewer, true)).ownerId, 'bot')

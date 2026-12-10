@@ -1,5 +1,5 @@
 import type { EditorReviewCandidatesResponse } from '#shared/types/editor'
-import { requireCurrentSessionUser } from '../../../utils/auth-user'
+import { requireEditorAuth } from '../../../utils/editor-auth'
 import { assertEditorReviewPermission, getPendingEditorReviewCandidates } from '../../../utils/editor-approval'
 import { parseEditorUnitId } from '../../../utils/editor-changes'
 import { readJsonBody } from '../../../utils/request-security'
@@ -8,7 +8,7 @@ import { assertUniqueBatch, requireBatchItems } from '../../../utils/batch'
 const MAX_CANDIDATE_UNITS = 50
 
 export default defineEventHandler(async (event): Promise<EditorReviewCandidatesResponse> => {
-  const user = await requireCurrentSessionUser(event)
+  const user = await requireEditorAuth(event, 'editor:review')
   assertEditorReviewPermission(user)
 
   const body = await readJsonBody(event)
