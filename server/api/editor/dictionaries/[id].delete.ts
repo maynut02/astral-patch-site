@@ -1,11 +1,11 @@
 import { getRouterParam } from 'h3'
-import { requireCurrentSessionUser } from '../../../utils/auth-user'
+import { requireEditorAuth } from '../../../utils/editor-auth'
 import { deleteEditorDictionary, getEditorDictionaryViewer, parseEditorDictionaryId } from '../../../utils/editor-dictionary'
 import { assertMutationRequest } from '../../../utils/request-security'
 
 export default defineEventHandler(async (event) => {
+  const user = await requireEditorAuth(event, 'editor:write')
   assertMutationRequest(event)
-  const user = await requireCurrentSessionUser(event)
   const dictionaryId = parseEditorDictionaryId(getRouterParam(event, 'id'))
   await deleteEditorDictionary(getEditorDictionaryViewer(user), dictionaryId)
 

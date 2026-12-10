@@ -56,6 +56,41 @@ flowchart TD
 - 사용자별로 저장·검토·AI 번역에 분·시간 단위 요청 제한이 있습니다(`server/utils/editor-rate-limit.ts`).
 - AI 번역(`POST /api/editor/items/:id/ai-translation`)은 서버가 `AI_BASE_URL`의 OpenAI 호환 게이트웨이를 호출해 제안 문구를 돌려줍니다. 자동 저장하지 않으며, 사용자가 확인 후 저장합니다.
 
+## 외부 API 사용 (개인 API 토큰)
+
+핸들을 설정한 사용자는 `/setting`의 **API 토큰** 섹션에서 외부 스크립트·CLI용 개인 API 토큰(`astp_...`)을 최대 10개까지 발급할 수 있습니다. 원문은 발급 직후 1회만 표시되며, `/api/editor/*` 엔드포인트에서만 `Authorization: Bearer <token>` 헤더로 사용할 수 있습니다(계정 설정·토큰 관리·관리자 API에서는 사용 불가).
+
+| 스코프 | 허용 작업 |
+| --- | --- |
+| `editor:read` | 비공개 용어집·항목 및 공통 용어집 제안 목록 조회 |
+| `editor:write` | `editor:read` + 번역 저장·유지, 댓글 작성, 개인 사전·용어집 제안, AI 번역 |
+| `editor:review` | `editor:read` + 검토 대기 목록·후보 조회, 번역 승인·반려, 공통 용어집 제안 처리 (`verified`·`admin` 전용, 매 요청 시 DB 역할 실시간 검증) |
+
+```bash
+# 번역 목록 조회 (공개 읽기 엔드포인트, 페이지당 50건)
+curl -H "Authorization: Bearer astp_..." \
+  "https://astral.maynutlab.com/api/editor/items?page=1"
+
+# 번역 저장 (editor:write)
+curl -X PATCH "https://astral.maynutlab.com/api/editor/items/batch" \
+  -H "Authorization: Bearer astp_..." \
+  -H "Content-Type: application/json" \
+  -d '{"items":[{"id":"<항목-UUID>","text":"번역 문구"}]}'
+
+# 기존 번역 유지 확인 (editor:write)
+curl -X POST "https://astral.maynutlab.com/api/editor/items/<항목-UUID>/retain" \
+  -H "Authorization: Bearer astp_..."
+
+# 제안 일괄 승인·반려 (editor:review + verified/admin 역할)
+curl -X PATCH "https://astral.maynutlab.com/api/editor/changes/batch" \
+  -H "Authorization: Bearer astp_..." \
+  -H "Content-Type: application/json" \
+  -d '{"action":"approve","ids":["<제안-UUID>"]}'
+```
+
+- `Authorization` 헤더가 포함된 에디터 API 요청은 세션 쿠키로 폴백하지 않으며, 만료·폐기·형식 오류 시 `401 Unauthorized`를 반환합니다.
+- 스코프가 부족하거나 검토 권한이 회수된 경우 `403 Forbidden`, 사용자별 분·시간 한도를 초과하면 `429 Too Many Requests`를 반환합니다(쿠키 세션과 동일 사용자 한도를 공유).
+
 ## 용어집
 
 - 로그인 사용자는 용어집을 만들 수 있고 공개(`public`)·비공개(`private`)를 고릅니다. 기본은 비공개입니다.

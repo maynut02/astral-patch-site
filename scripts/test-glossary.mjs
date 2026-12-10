@@ -24,6 +24,7 @@ function modules(database, globals = {}, overrides = new Map()) {
     if (overrides.has(filename)) return overrides.get(filename)
     if (filename === path.join(root, 'server/utils/database.ts')) return { getDatabase: () => database }
     if (filename === path.join(root, 'server/utils/auth-user.ts')) return { getCurrentSessionUser: async () => null }
+    if (filename === path.join(root, 'server/utils/editor-auth.ts')) return { getEditorAuthUser: async () => null, requireEditorAuth: async () => null, assertEditorAuthScope: () => {} }
     if (cache.has(filename)) return cache.get(filename).exports
     const module = { exports: {} }
     cache.set(filename, module)
@@ -698,7 +699,7 @@ test('glossary write routes: rate limits block proposals and review decisions be
   ]) {
     let limitedUser = ''
     const overrides = new Map([
-      [path.join(root, 'server/utils/auth-user.ts'), { requireCurrentSessionUser: async () => reviewer }],
+      [path.join(root, 'server/utils/editor-auth.ts'), { requireEditorAuth: async () => reviewer, assertEditorAuthScope: () => {} }],
       [path.join(root, 'server/utils/request-security.ts'), { readJsonBody: async () => ({}) }],
       [path.join(root, 'server/utils/editor-rate-limit.ts'), { [limitName]: async (userId) => {
         limitedUser = userId

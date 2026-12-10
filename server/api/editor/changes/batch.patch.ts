@@ -1,5 +1,5 @@
 import type { EditorBatchReviewResponse } from '#shared/types/editor'
-import { requireCurrentSessionUser } from '../../../utils/auth-user'
+import { requireEditorAuth } from '../../../utils/editor-auth'
 import { assertEditorReviewPermission, parseEditorChangeId, parseReviewAction, reviewEditorChange } from '../../../utils/editor-approval'
 import { assertEditorReviewRateLimit } from '../../../utils/editor-rate-limit'
 import { readJsonBody } from '../../../utils/request-security'
@@ -9,7 +9,7 @@ import { statusMessageOf } from '../../../utils/http-errors'
 const MAX_BATCH_ITEMS = 50
 
 export default defineEventHandler(async (event): Promise<EditorBatchReviewResponse> => {
-  const user = await requireCurrentSessionUser(event)
+  const user = await requireEditorAuth(event, 'editor:review')
   assertEditorReviewPermission(user)
 
   const body = await readJsonBody(event)

@@ -35,6 +35,10 @@ function assertRequestBodySize(event: H3Event): void {
 }
 
 export function assertSameOrigin(event: H3Event): void {
+  if (event.context?.editorAuthMethod === 'bearer') {
+    return
+  }
+
   const origin = getHeader(event, 'origin')
   const referer = getHeader(event, 'referer')
   const fetchSite = getHeader(event, 'sec-fetch-site')?.toLowerCase()
