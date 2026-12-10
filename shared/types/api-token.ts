@@ -1,11 +1,11 @@
 export const API_TOKEN_SCOPES = ['editor:read', 'editor:write', 'editor:review'] as const
 export type ApiTokenScope = typeof API_TOKEN_SCOPES[number]
 
-export const API_TOKEN_EXPIRY_PRESETS = ['30d', '90d', '180d', '365d', 'never'] as const
+export const API_TOKEN_EXPIRY_PRESETS = ['1d', '7d', '30d', '90d', 'never'] as const
 export type ApiTokenExpiryPreset = typeof API_TOKEN_EXPIRY_PRESETS[number]
 
 export const API_TOKEN_MAX_NAME_LENGTH = 64
-export const API_TOKEN_MAX_ACTIVE_COUNT = 10
+export const API_TOKEN_MAX_ACTIVE_COUNT = 5
 
 export interface ApiTokenItem {
   id: string

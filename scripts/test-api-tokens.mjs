@@ -106,11 +106,20 @@ test('api token generation, display prefix, SHA-256 hashing, and expiry presets 
     assert.equal(tokens.hashApiToken(raw), hash)
   }
 
+  const sharedTypes = load('shared/types/api-token.ts')
+  assert.equal(sharedTypes.API_TOKEN_MAX_ACTIVE_COUNT, 5)
+  for (const preset of ['1d', '7d', '30d', '90d', 'never']) {
+    assert.equal(sharedTypes.isApiTokenExpiryPreset(preset), true)
+  }
+  for (const removedPreset of ['180d', '365d', '730d', '']) {
+    assert.equal(sharedTypes.isApiTokenExpiryPreset(removedPreset), false)
+  }
+
   const fixedNow = Date.UTC(2026, 0, 1, 0, 0, 0)
+  assert.equal(tokens.resolveApiTokenExpiry('1d', fixedNow).toISOString(), '2026-01-02T00:00:00.000Z')
+  assert.equal(tokens.resolveApiTokenExpiry('7d', fixedNow).toISOString(), '2026-01-08T00:00:00.000Z')
   assert.equal(tokens.resolveApiTokenExpiry('30d', fixedNow).toISOString(), '2026-01-31T00:00:00.000Z')
   assert.equal(tokens.resolveApiTokenExpiry('90d', fixedNow).toISOString(), '2026-04-01T00:00:00.000Z')
-  assert.equal(tokens.resolveApiTokenExpiry('180d', fixedNow).toISOString(), '2026-06-30T00:00:00.000Z')
-  assert.equal(tokens.resolveApiTokenExpiry('365d', fixedNow).toISOString(), '2027-01-01T00:00:00.000Z')
   assert.equal(tokens.resolveApiTokenExpiry('never', fixedNow), null)
 })
 
@@ -368,7 +377,7 @@ async function waitForLastUsed(database, tokenId, predicate, timeoutMs = 1500) {
   return finalRow.last_used_at
 }
 
-integrationTest('0023_api_tokens.sql CRUD, guards, 10-token active cap, expiry, and last_used_at 5-min throttle', async (context) => {
+integrationTest('0023_api_tokens.sql CRUD, guards, 5-token active cap, expiry, and last_used_at 5-min throttle', async (context) => {
   const h = await setupPgHarness(context)
   const tokens = h.load('server/utils/api-tokens.ts')
   const listRoute = h.load('server/api/profile/tokens.get.ts').default
@@ -386,9 +395,16 @@ integrationTest('0023_api_tokens.sql CRUD, guards, 10-token active cap, expiry, 
   )
   // Regular user cannot mint editor:review token
   await assert.rejects(
-    tokens.createUserApiToken('writer-1', { name: 'Escalation', scopes: ['editor:review'], expiresIn: '30d' }),
+    tokens.createUserApiToken('writer-1', { name: 'Escalation', scopes: ['editor:review'], expiresIn: '7d' }),
     error => error.statusCode === 403
   )
+  // Removed expiry presets are rejected with 400
+  for (const removedPreset of ['180d', '365d']) {
+    await assert.rejects(
+      tokens.createUserApiToken('writer-1', { name: 'Too long expiry', scopes: ['editor:read'], expiresIn: removedPreset }),
+      error => error.statusCode === 400
+    )
+  }
 
   // Session-only CRUD via profile token routes
   h.setSessionUser({ id: 'reviewer-1', email: 'reviewer1@example.invalid', handle: 'ReviewerOne', role: 'verified' })
@@ -396,7 +412,7 @@ integrationTest('0023_api_tokens.sql CRUD, guards, 10-token active cap, expiry, 
     url: '/api/profile/tokens',
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: { name: '번역 스크립트', scopes: ['editor:read', 'editor:write', 'editor:review'], expiresIn: '90d' }
+    body: { name: '번역 스크립트', scopes: ['editor:read', 'editor:write', 'editor:review'], expiresIn: '7d' }
   })
   const created = JSON.parse(JSON.stringify(await createRoute(createEvent)))
   assert.equal(createEvent.node.res.statusCode, 201)
@@ -411,7 +427,7 @@ integrationTest('0023_api_tokens.sql CRUD, guards, 10-token active cap, expiry, 
   const listEvent = makeEvent({ url: '/api/profile/tokens', method: 'GET' })
   const listed = JSON.parse(JSON.stringify(await listRoute(listEvent)))
   assert.equal(listEvent.node.res.getHeader('cache-control'), 'no-store')
-  assert.equal(listed.maxActiveTokens, 10)
+  assert.equal(listed.maxActiveTokens, 5)
   assert.equal(listed.tokens.length, 1)
   assert.equal(listed.tokens[0].id, created.item.id)
   assert.equal('token' in listed.tokens[0], false)
@@ -449,9 +465,9 @@ integrationTest('0023_api_tokens.sql CRUD, guards, 10-token active cap, expiry, 
   const withExpired = await tokens.listUserApiTokens('reviewer-1')
   assert.equal(withExpired.tokens.find(item => item.id === expiredCreated.item.id)?.isExpired, true)
 
-  // Fill up to 10 active tokens (1 already active + 9 more = 10)
+  // Fill up to 5 active tokens (1 already active + 4 more = 5)
   const extraIds = []
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 4; i++) {
     const next = await tokens.createUserApiToken('reviewer-1', {
       name: `추가 토큰 ${i + 1}`,
       scopes: ['editor:read'],
@@ -460,7 +476,7 @@ integrationTest('0023_api_tokens.sql CRUD, guards, 10-token active cap, expiry, 
     extraIds.push(next.item.id)
   }
   await assert.rejects(
-    tokens.createUserApiToken('reviewer-1', { name: '11번째 토큰', scopes: ['editor:read'], expiresIn: '30d' }),
+    tokens.createUserApiToken('reviewer-1', { name: '6번째 토큰', scopes: ['editor:read'], expiresIn: '1d' }),
     error => error.statusCode === 409
   )
 

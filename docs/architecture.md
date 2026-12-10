@@ -56,7 +56,7 @@ Google OAuth(`nuxt-auth-utils`)로 로그인합니다. 첫 로그인 시 `app_us
 
 - 세션은 봉인된 쿠키(`nuxt-session`)이며 30일 sliding 만료입니다. HTML GET 요청에서 `refreshedAt` 기준 24시간에 한 번만 쿠키를 다시 발급합니다(`server/middleware/session-refresh.ts`).
 - 권한이 필요한 작업은 세션 값을 그대로 믿지 않고 `server/utils/auth-user.ts`의 헬퍼로 DB 계정을 다시 확인합니다. DB와 세션이 다르면 세션을 동기화합니다.
-- **개인 API 토큰 (에디터 API 전용)**: 핸들을 설정한 로그인 사용자는 `/setting`에서 개인 API 토큰(`Authorization: Bearer astp_...`)을 사용자당 최대 10개까지 발급·폐기할 수 있습니다(`server/utils/api-tokens.ts`, `server/utils/editor-auth.ts`).
+- **개인 API 토큰 (에디터 API 전용)**: 핸들을 설정한 로그인 사용자는 `/setting`에서 개인 API 토큰(`Authorization: Bearer astp_...`)을 사용자당 최대 5개까지 발급·폐기할 수 있습니다(만료 프리셋: `1일`, `7일(권장)`, `30일`, `90일`, `만료 없음`; `server/utils/api-tokens.ts`, `server/utils/editor-auth.ts`).
   - 형식은 `astp_` + 32바이트 CSPRNG(base64url)이며 DB(`api_tokens`)에는 `token_prefix`와 `SHA-256` 해시만 저장하고 원문은 발급 응답에서 1회만 반환합니다(`Cache-Control: no-store`).
   - 허용 범위는 `/api/editor/*` 엔드포인트에 한정되며 `/api/profile*`(`/api/profile/tokens*` 포함), `/api/admin/**`, `/api/mods/**`, `/api/notices/**`, `/api/party/**`, `/auth/**`에서는 세션 쿠키만 허용합니다.
   - 스코프는 `editor:read`, `editor:write`, `editor:review` 3단계입니다(`editor:write`·`editor:review`는 `editor:read` 포함). `editor:review`는 `verified`·`admin`만 발급·사용할 수 있으며 매 요청마다 DB `app_users.role`을 실시간 교차 검증합니다.

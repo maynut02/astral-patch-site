@@ -21,10 +21,10 @@ const props = defineProps<{
 const { showToast } = useAppToast()
 
 const EXPIRY_LABELS: Record<ApiTokenExpiryPreset, string> = {
+  '1d': '1일',
+  '7d': '7일 (권장)',
   '30d': '30일',
-  '90d': '90일 (권장)',
-  '180d': '180일',
-  '365d': '1년',
+  '90d': '90일',
   'never': '만료 없음'
 }
 
@@ -51,7 +51,7 @@ const nameError = ref('')
 const scopeError = ref('')
 const createForm = reactive({
   name: '',
-  expiresIn: '90d' as ApiTokenExpiryPreset,
+  expiresIn: '7d' as ApiTokenExpiryPreset,
   read: true,
   write: true,
   review: false
@@ -142,7 +142,7 @@ function clearCreatedSecret(): void {
 
 function resetCreateForm(): void {
   createForm.name = ''
-  createForm.expiresIn = '90d'
+  createForm.expiresIn = '7d'
   createForm.read = true
   createForm.write = true
   createForm.review = false
