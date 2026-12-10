@@ -25,10 +25,10 @@ const LAST_USED_THROTTLE_MS = 5 * 60_000
 const DAY_MS = 24 * 60 * 60 * 1000
 
 const EXPIRY_DAYS: Record<Exclude<ApiTokenExpiryPreset, 'never'>, number> = {
+  '1d': 1,
+  '7d': 7,
   '30d': 30,
-  '90d': 90,
-  '180d': 180,
-  '365d': 365
+  '90d': 90
 }
 
 const API_TOKEN_MANAGEMENT_RATE_LIMITS = [
